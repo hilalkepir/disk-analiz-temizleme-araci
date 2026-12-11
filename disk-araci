@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+
+script_path=$(readlink -f -- "${BASH_SOURCE[0]}") || {
+    printf 'Programın dosya yolu bulunamadı.\n' >&2
+    exit 1
+}
+project_dir=${script_path%/*}
+
+source "$project_dir/lib/disk.sh" || exit 1
+source "$project_dir/ui/cli.sh" || exit 1
+source "$project_dir/ui/tui.sh" || exit 1
+source "$project_dir/ui/gui.sh" || exit 1
+
+case "${1:---yardim}" in
+    --yardim|--help|-h) yardim_goster ;;
+    --cli)
+        shift
+        cli_calistir "$@"
+        ;;
+    --tui|--gui)
+        if [[ $# -ne 1 ]]; then
+            printf '%s kipi ek parametre almaz.\n' "$1" >&2
+            exit 2
+        fi
+        if [[ $1 == --tui ]]; then
+            tui_calistir
+        else
+            gui_calistir
+        fi
+        ;;
+    *) cli_calistir "$@" ;;
+esac

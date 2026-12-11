@@ -42,3 +42,26 @@ Pardus üzerinde test edilecek.
 3. Ayarlar, işlem günlüğü ve cron
 4. Terminal ve grafik arayüzleri
 5. Pardus testleri, kullanım kılavuzu ve tanıtım videosu
+
+## Depo yapısı
+
+- `disk-araci` — Kip seçimi ve ana giriş komutu
+- `lib/disk.sh` — Tüm kiplerin paylaşacağı disk işlemleri
+- `ui/cli.sh` — Komut satırı seçenekleri ve yardım ekranı
+- `ui/tui.sh` — whiptail arayüzünün taslağı
+- `ui/gui.sh` — Zenity arayüzünün taslağı
+
+Taslağın yardım ekranını depo kökünde `bash disk-araci --help` ile açabilirsin.
+Linux'ta depoyu sabit bir konuma klonladıktan sonra komutu `PATH` içinde olan
+bir dizine sembolik bağlantıyla ekleyebilirsin. Örneğin `~/.local/bin` zaten
+`PATH` içindeyse depo kökünde şu komutları çalıştır:
+
+```bash
+mkdir -p ~/.local/bin
+ln -s "$PWD/disk-araci" ~/.local/bin/disk-araci
+disk-araci --help
+```
+
+`disk-araci rapor .` ve `disk-araci --cli rapor .` aynı komutu seçer.
+Bu aşamada yardım, parametre doğrulama ve kip yönlendirmesi çalışır.
+Disk işlemleri ve arayüzler taslak durumundadır.
