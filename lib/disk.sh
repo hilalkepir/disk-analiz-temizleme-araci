@@ -6,8 +6,24 @@ taslak_islev() {
 }
 
 disk_raporu() {
-    
-    taslak_islev 'disk ve inode raporu'
+    if ! command -v df >/dev/null 2>&1; then
+        printf 'Gerekli komut bulunamadı: df\n' >&2
+        return 1
+    fi
+
+    printf 'Hedef dizin: %s\n\n' "$1"
+
+    printf 'Disk alanı\n'
+    if ! df -h -- "$1"; then
+        printf 'Disk alanı bilgisi alınamadı.\n' >&2
+        return 1
+    fi
+
+    printf '\nInode kullanımı\n'
+    if ! df -i -- "$1"; then
+        printf 'Inode bilgisi alınamadı.\n' >&2
+        return 1
+    fi
 }
 
 en_buyukleri_listele() {
