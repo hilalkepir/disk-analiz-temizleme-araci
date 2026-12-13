@@ -18,7 +18,7 @@ Komutlar:
   zamanla            Cron ile rapor zamanlama
   zamanlama-kaldir   Rapor zamanlamasını kaldırma
 
-Bu aşamada yardım ve komut yönlendirmesi çalışır. İşlevler taslak durumundadır.
+Şu anda rapor ve en-buyuk çalışır. Diğer işlemler taslak durumundadır.
 EOF
 }
 
