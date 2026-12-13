@@ -5,11 +5,28 @@ taslak_islev() {
     return 1
 }
 
-disk_raporu() {
-    if ! command -v df >/dev/null 2>&1; then
-        printf 'Gerekli komut bulunamadı: df\n' >&2
+# Verilen komutların hepsi sistemde var mı? İlk eksik komutta hata verir.
+gerekli_komutlari_denetle() {
+    local komut
+    for komut in "$@"; do
+        if ! command -v "$komut" >/dev/null 2>&1; then
+            printf 'Gerekli komut bulunamadı: %s\n' "$komut" >&2
+            return 1
+        fi
+    done
+}
+
+# Hedef dizine gir. Çağıran fonksiyon alt kabukta ( ... ) çalışmalı,
+# böylece dizin değişikliği programın geri kalanını etkilemez.
+hedef_dizine_gir() {
+    if ! CDPATH= cd -- "$1"; then
+        printf 'Hedef dizine girilemedi: %s\n' "$1" >&2
         return 1
     fi
+}
+
+disk_raporu() {
+    gerekli_komutlari_denetle df || return 1
 
     printf 'Hedef dizin: %s\n\n' "$1"
 
@@ -55,18 +72,9 @@ boyut_listesini_bicimlendir() {
 # Alt kabuk sayesinde dizin değişikliği ve pipefail bu işlemle sınırlı kalır.
 en_buyukleri_listele() (
     set -o pipefail # pipe hatalarını yakalamak için
-    local komut liste # fonksiyona özel iki degisken olusturur
-    for komut in find du sort sed numfmt; do
-        if ! command -v "$komut" >/dev/null 2>&1; then
-            printf 'Gerekli komut bulunamadı: %s\n' "$komut" >&2
-            return 1
-        fi
-    done
-
-    if ! CDPATH= cd -- "$1"; then
-        printf 'Hedef dizine girilemedi: %s\n' "$1" >&2
-        return 1
-    fi
+    local liste # fonksiyona özel degisken olusturur
+    gerekli_komutlari_denetle find du sort sed numfmt || return 1
+    hedef_dizine_gir "$1" || return 1
 
     printf 'Hedef dizin: '
     path "$1"
@@ -217,18 +225,9 @@ boyut_adaylarini_grupla() {
 
 yinelenenleri_bul() (
     set -o pipefail
-    local komut liste
-    for komut in find stat sha256sum cmp numfmt sed; do
-        if ! command -v "$komut" >/dev/null 2>&1; then
-            printf 'Gerekli komut bulunamadı: %s\n' "$komut" >&2
-            return 1
-        fi
-    done
-
-    if ! CDPATH= cd -- "$1"; then
-        printf 'Hedef dizine girilemedi: %s\n' "$1" >&2
-        return 1
-    fi
+    local liste
+    gerekli_komutlari_denetle find stat sha256sum cmp numfmt sed || return 1
+    hedef_dizine_gir "$1" || return 1
 
     #dosya hakkında bilgi için stat kullanildi. %d:%i(cihaz ve inode numarası)
     # %s (size,dosya içerik boyutu) %b (blok) %B (blok birimi) %h (hard link) %n (dosya yolu) \0 (ayirac)
