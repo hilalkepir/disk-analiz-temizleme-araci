@@ -1,5 +1,8 @@
 #!/bin/bash
 
+tarama_filtresi=()
+du_filtresi=()
+
 taslak_islev() {
     printf 'Henüz uygulanmadı: %s\n' "$1" >&2
     return 1
@@ -88,7 +91,7 @@ en_buyukleri_listele() (
     printf '\nEn büyük 10 dosya (içerik boyutu)\n'
     # Hedef dizin ve tüm alt dizinlerdeki dosyalar arasından en büyük 10'unu seç.
     # Gizli dosyalar ve gizli dizinlerin içindeki dosyalar da taramaya dahildir.
-    if ! { liste=$(find . -type f -printf '%s\t%p\0' |
+    if ! { liste=$(find . "${tarama_filtresi[@]}" -type f -printf '%s\t%p\0' |
         sort -z -nr | # siralama boyuta göre ters,-z kayitlari null ile ayir, -n sayisal siralama, -r reversle
         sed -z -n '1,10p' | # sed: stream editor, -z: kayitlari null ile ayir, -n: normal ciktiyi bastirma, 1,10p: ilk 10 kaydi yazdir
         birim_cevir -z --delimiter=$'\t' | # numfmt: sayilari bicimlendir, --to=si: SI birimlerine cevir, --suffix=B: B ekle, --delimiter=$'\t': tab ile ayir
@@ -102,7 +105,7 @@ en_buyukleri_listele() (
     printf '\nEn büyük 10 alt dizin (disk kullanımı)\n'
     # Yalnızca hedefin bir seviye altındaki dizinleri listele.
     # dosyalar -> find, dizinler -> find + du
-    if ! { liste=$(find . -mindepth 1 -maxdepth 1 -type d -exec du -s -B1 -0 -- {} + |
+    if ! { liste=$(find . -mindepth 1 -maxdepth 1 "${tarama_filtresi[@]}" -type d -exec du "${du_filtresi[@]}" -s -B1 -0 -- {} + |
         sort -z -nr |
         sed -z -n '1,10p' |
         birim_cevir -z --delimiter=$'\t' |
@@ -243,7 +246,7 @@ yinelenenleri_bul() (
 
     #dosya hakkında bilgi için stat kullanildi. %d:%i(cihaz ve inode numarası)
     # %s (size,dosya içerik boyutu) %b (blok) %B (blok birimi) %h (hard link) %n (dosya yolu) \0 (ayirac)
-    if ! { liste=$(find . -type f -exec stat --printf='%d:%i\0%s\0%b\0%B\0%h\0%n\0' -- {} + |
+    if ! { liste=$(find . "${tarama_filtresi[@]}" -type f -exec stat --printf='%d:%i\0%s\0%b\0%B\0%h\0%n\0' -- {} + |
         boyut_adaylarini_grupla); } 2>> "$log_dosyasi"; then
         printf 'Dosya analizi tamamlanamadı.\n' >&2
         log_yaz "HATA" "Yinelenen dosya analizi tamamlanamadı. Hedef: $1"
@@ -288,7 +291,7 @@ temizlik_adaylarini_bul() {
     # -mtime      : find küsuratı atar, +29 = en az 30 tam gün
     # -type f     : sembolik bağlantılar aday olmaz
     # %y tip, %s boyut, %b 512 baytlık blok, %n sert link, %T@ mtime, %p yol
-    find . -mindepth 1 -xdev \
+    find . -mindepth 1 -xdev "${tarama_filtresi[@]}" \
         -name .git -prune -o \
         -mtime +"$((TEMIZLIK_GUN - 1))" \
         \( -type f \( "${desen_ifadesi[@]:1}" \) -o -type d -empty \) \
@@ -530,6 +533,78 @@ log_yaz() {
 
 
 
+
+rapor_hatasi() {
+    echo "$1" >&2
+    log_yaz HATA "$1"
+    return 1
+}
+
+kapsamli_rapor() (
+    set +e
+    umask 077
+    gerekli_komutlari_denetle realpath mkdir mktemp date cat sed || return 1
+    local hedef durum dizin dosya tarih bolum hata=0
+    local -a tarama_filtresi=() du_filtresi=()
+
+    hedef=$(realpath -e -- "$1") || return 1
+    durum=$(realpath -e -- "${log_dosyasi%/*}") || return 1
+    dizin="$durum/raporlar"
+    if [[ $hedef == "$durum" || $hedef == "$durum/"* ]]; then
+        rapor_hatasi "Aracın kendi kayıt dizini analiz edilemez."
+        return 1
+    fi
+
+    # Kayıt dizini hedefin içindeyse find ve du taramalarından çıkar.
+    if [[ $durum == "${hedef%/}/"* ]]; then
+        local goreli desen
+        goreli="./${durum#"${hedef%/}/"}"
+        tarama_filtresi=(-samefile "$durum" -prune -o)
+        desen=$(printf '%s' "$goreli" | sed 's/[][?*\\]/\\&/g') || return 1
+        du_filtresi=(--exclude="$desen")
+    fi
+
+    mkdir -p -- "$dizin" || { rapor_hatasi "Rapor dizini oluşturulamadı."; return 1; }
+    tarih=$(date '+%Y-%m-%d_%H-%M-%S') || return 1
+    dosya=$(mktemp -- "$dizin/rapor_${tarih}_XXXXXX.txt") ||
+        { rapor_hatasi "Rapor dosyası oluşturulamadı."; return 1; }
+    log_yaz BILGI "Kapsamlı rapor başlatıldı: $dosya" || return 1
+
+    {
+        printf 'KAPSAMLI DİSK ANALİZ RAPORU\nTarih: %s\n' "$tarih"
+        printf 'Hedef: %s\nGün eşiği: %s\n' "$(path "$hedef")" "$TEMIZLIK_GUN"
+        for bolum in disk_raporu en_buyukleri_listele yinelenenleri_bul temizlik_onizle; do
+            case "$bolum" in
+                disk_raporu) echo "1. Disk ve inode kullanımı" ;;
+                en_buyukleri_listele) echo "2. En büyük dosya ve dizinler" ;;
+                yinelenenleri_bul) echo "3. Yinelenen dosyalar" ;;
+                temizlik_onizle) echo "4. Temizlik adayları" ;;
+            esac
+            if ! "$bolum" "$hedef"; then
+                echo "Bu bölüm tamamlanamadı. Ayrıntılar işlem günlüğünde."
+                hata=1
+            fi
+            echo
+        done
+        echo "Hiçbir dosya silinmedi."
+        if (( hata )); then
+            echo "Rapor eksik."
+            exit 1
+        fi
+        echo "Rapor tamamlandı."
+    } | cat > "$dosya"
+    local -a sonuc=("${PIPESTATUS[@]}")
+    if (( sonuc[1] != 0 )); then
+        rapor_hatasi "Rapor yazılamadı: $dosya"
+        return 1
+    fi
+    echo "Rapor dosyası: $dosya"
+    if (( sonuc[0] != 0 )); then
+        rapor_hatasi "Bazı bölümler eksik: $dosya"
+        return 1
+    fi
+    log_yaz BILGI "Kapsamlı rapor tamamlandı: $dosya"
+)
 
 raporu_zamanla() { 
     
