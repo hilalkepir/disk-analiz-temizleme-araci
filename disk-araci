@@ -7,9 +7,14 @@ script_path=$(readlink -f -- "${BASH_SOURCE[0]}") || {
 project_dir=${script_path%/*}
 
 source "$project_dir/lib/disk.sh" || exit 1
-source "$project_dir/ui/cli.sh" || exit 1
-source "$project_dir/ui/tui.sh" || exit 1
-source "$project_dir/ui/gui.sh" || exit 1
+source "$project_dir/ui/cli.sh"   || exit 1
+source "$project_dir/ui/tui.sh"   || exit 1
+source "$project_dir/ui/gui.sh"   || exit 1
+
+# log dosyası olusturuldu mu kontrol
+if ! log_hazirla; then
+    exit 1
+fi
 
 case "${1:---yardim}" in
     --yardim|--help|-h) yardim_goster ;;

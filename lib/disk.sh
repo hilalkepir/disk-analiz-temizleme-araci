@@ -442,6 +442,36 @@ temizle() (
     (( hatali == 0 )) # silinemeyen varsa çıkış kodu 1
 )
 
+log_hazirla(){
+    local log_dizini="$HOME/.local/state/disk-araci" # kullanici ev dizini altinda log dizini
+    #log_dosyasi
+    #baska fonsiyonlarda kullanabilsin
+    #dosyanin tam yolunu belirler
+    log_dosyasi="$log_dizini/disk-araci.log" 
+
+
+    if ! mkdir -p -- "$log_dizini"; then # dizin yoksa olustur
+        echo "Log dizini oluşturulamadı: $log_dizini" >&2 # hata mesajını standart hata kanalına yaz
+        return 1 #hata
+    fi
+    if ! touch -- "$log_dosyasi"; then # 
+        echo "Log dosyası hazırlanamadı: $log_dosyasi" >&2
+        return 1 #hata 
+    fi
+}
+
+log_yaz() {
+    local seviye=$1 # ilk parametreyi alır
+    local mesaj=$2 #ikinci parametre 
+    local tarih # fonksiyona ozel tarih degiskeni
+
+    tarih=$(date '+%Y-%m-%d %H:%M:%S') || return 1 # guncel tarih-saat al
+    echo "$tarih [$seviye] $mesaj" >> "$log_dosyasi" || return 1 # log dosyasına yaz
+}
+
+
+
+
 raporu_zamanla() { 
     
     taslak_islev 'rapor zamanlama'
