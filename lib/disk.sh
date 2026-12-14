@@ -243,10 +243,116 @@ yinelenenleri_bul() (
     printf '%s\n' "$liste"
 )
 
-temizlik_onizle() {
-    
-    taslak_islev 'temizlik önizlemesi'
+# Temizlik kuralları: onizle ve temizle aynı tanımları kullanır.
+TEMIZLIK_GUN=30 # TASLAK (sonraki adım): gün eşiği --gun N bayrağıyla değiştirilebilecek.
+TEMIZLIK_DESENLERI=('*.tmp' '*.temp' '*~' '*.bak' '*.swp' '*.csv' '.DS_Store' 'Thumbs.db')
+
+# Çağıran hedef dizine girmiş olmalı. Adayları NUL ayraçlı kayıtlar olarak üretir.
+# Kayıt: tip (f/d), boyut, 512 baytlık blok sayısı, sert link sayısı, mtime, yol
+temizlik_adaylarini_bul() {
+    local desen
+    local -a desen_ifadesi=()
+
+    # find için: -name '*.tmp' -o -name '*.temp' -o ...
+    for desen in "${TEMIZLIK_DESENLERI[@]}"; do
+        desen_ifadesi+=(-o -name "$desen")
+    done
+
+    # -mindepth 1 : hedef dizinin kendisi aday olmaz
+    # -xdev       : başka dosya sistemine geçme
+    # .git        : sürüm geçmişine hiç girme
+    # -mtime      : find küsuratı atar, +29 = en az 30 tam gün
+    # -type f     : sembolik bağlantılar aday olmaz
+    # %y tip, %s boyut, %b 512 baytlık blok, %n sert link, %T@ mtime, %p yol
+    find . -mindepth 1 -xdev \
+        -name .git -prune -o \
+        -mtime +"$((TEMIZLIK_GUN - 1))" \
+        \( -type f \( "${desen_ifadesi[@]:1}" \) -o -type d -empty \) \
+        -printf '%y\0%s\0%b\0%n\0%T@\0%p\0'
 }
+
+# temizlik_adaylarini_bul çıktısını okuyup önizleme metnini yazar. Hiçbir şey silmez.
+temizlik_adaylarini_listele() {
+    local tip boyut blok sert_link mtime yol
+    local simdi yas gosterim okunabilir ek satir okunabilir_alan
+    local dosya_sayisi=0 dizin_sayisi=0 kazanilabilir=0
+    local -a dosya_satirlari=() dizin_satirlari=()
+
+    printf -v simdi '%(%s)T' -1 # şu anki zaman (epoch), date çağırmadan
+
+    while IFS= read -r -d '' tip &&
+          IFS= read -r -d '' boyut &&
+          IFS= read -r -d '' blok &&
+          IFS= read -r -d '' sert_link &&
+          IFS= read -r -d '' mtime &&
+          IFS= read -r -d '' yol; do
+        yas=$(( (simdi - ${mtime%%.*}) / 86400 )) # %T@ kesirli gelir, tam kısmı
+        gosterim=$(path "$yol") || return 1
+
+        if [[ $tip == d ]]; then
+            dizin_sayisi=$((dizin_sayisi + 1))
+            printf -v satir '%10s  %s  (%d gün)' '-' "$gosterim" "$yas"
+            dizin_satirlari+=("$satir")
+            continue
+        fi
+
+        dosya_sayisi=$((dosya_sayisi + 1))
+        okunabilir=$(birim_cevir "$boyut") || return 1
+        ek=''
+        # Link sayısı 1 ise bu ad içeriğin tek adıdır, silinince alan boşalır.
+        # Fazlaysa içerik diğer adlarla durur, alan toplamına katılmaz.
+        if (( sert_link > 1 )); then
+            ek='  [sert link: alan boşalmaz]'
+        else
+            kazanilabilir=$((kazanilabilir + blok * 512))
+        fi
+        printf -v satir '%10s  %s  (%d gün)%s' "$okunabilir" "$gosterim" "$yas" "$ek"
+        dosya_satirlari+=("$satir")
+    done
+
+    if (( dosya_sayisi + dizin_sayisi == 0 )); then
+        printf 'Temizlik adayı bulunamadı.\n'
+        return 0
+    fi
+
+    printf 'Geçici dosyalar (%d günden eski)\n' "$TEMIZLIK_GUN"
+    if (( dosya_sayisi > 0 )); then
+        printf '%s\n' "${dosya_satirlari[@]}"
+    else
+        printf '  Yok.\n'
+    fi
+
+    printf '\nBoş dizinler (%d günden eski)\n' "$TEMIZLIK_GUN"
+    if (( dizin_sayisi > 0 )); then
+        printf '%s\n' "${dizin_satirlari[@]}"
+    else
+        printf '  Yok.\n'
+    fi
+
+    okunabilir_alan=$(birim_cevir --format='%.2f' --round=nearest "$kazanilabilir" |
+        sed -E 's/([0-9])([A-Z]+)$/\1 \2/') || return 1
+    printf '\n----------------------------------------\n'
+    printf 'Geçici dosya sayısı        : %d\n' "$dosya_sayisi"
+    printf 'Boş dizin sayısı           : %d\n' "$dizin_sayisi"
+    printf 'Tahmini kazanılabilir alan : %s (%s bayt)\n' "$okunabilir_alan" "$kazanilabilir"
+}
+
+temizlik_onizle() (
+    set -o pipefail
+    local liste
+    gerekli_komutlari_denetle find numfmt sed || return 1
+    hedef_dizine_gir "$1" || return 1
+
+    if ! liste=$(temizlik_adaylarini_bul | temizlik_adaylarini_listele); then
+        printf 'Temizlik taraması tamamlanamadı.\n' >&2
+        return 1
+    fi
+
+    printf 'Hedef dizin: '
+    path "$1"
+    printf '\n%s\n' "$liste"
+    printf '\nBu bir önizlemedir, hiçbir dosya silinmedi.\n'
+)
 
 temizle() {
     

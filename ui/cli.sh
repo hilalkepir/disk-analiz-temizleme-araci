@@ -13,12 +13,12 @@ Komutlar:
   rapor              Disk ve inode doluluğu
   en-buyuk           En büyük dosya ve dizinler
   yinelenenler       Aynı içerikli dosyaları ve tahmini alan kazancını göster
-  onizle             Temizlik adayları
+  onizle             Temizlik adaylarını göster (silmez)
   temizle            Onaylı temizlik
   zamanla            Cron ile rapor zamanlama
   zamanlama-kaldir   Rapor zamanlamasını kaldırma
 
-Temizlik, zamanlama ve arayüzler taslaktır.
+Onaylı temizlik, zamanlama ve arayüzler taslaktır.
 EOF
 }
 
