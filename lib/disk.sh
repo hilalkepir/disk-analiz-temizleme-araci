@@ -389,34 +389,51 @@ temizle() (
     # Onay fonksiyonu yoksa asla silme yapma.
     if ! declare -F -- "$onay" >/dev/null; then
         printf 'Onay fonksiyonu bulunamadı: %s. Hiçbir şey silinmedi.\n' "$onay" >&2
+        log_yaz "HATA" "Onay fonksiyonu bulunamadı: $onay"
         return 1
     fi
     gerekli_komutlari_denetle find numfmt sed rm rmdir || return 1
     hedef_dizine_gir "$1" || return 1
+    log_yaz "BILGI" "Temizlik başlatıldı. Hedef: $1" || return 1
 
     # Tek tarama: listelenen ve silinen kayıtlar aynı olsun.
     # find'ın çıkış kodu akışın sonuna eklenir, sonra diziden ayrılır.
-    mapfile -d '' kayitlar < <(temizlik_adaylarini_bul; printf '%s\0' "$?")
+    mapfile -d '' kayitlar < <(temizlik_adaylarini_bul 2>> "$log_dosyasi"; printf '%s\0' "$?")
     durum=${kayitlar[-1]}
     unset 'kayitlar[-1]'
     if (( durum != 0 || ${#kayitlar[@]} % 6 != 0 )); then
-        log_yaz "HATA" "Temizlik taraması tamamlanamadı. Hedef: $1" || return 1
+        echo "Temizlik taraması tamamlanamadı. Hiçbir şey silinmedi." >&2
+        log_yaz "HATA" "Temizlik taraması tamamlanamadı. Hedef: $1"
         return 1
     fi
 
     if (( ${#kayitlar[@]} == 0 )); then
+        echo "Temizlik adayı bulunamadı. Hiçbir şey silinmedi."
         log_yaz "BILGI" "Temizlik adayı bulunamadı. Hedef: $1" || return 1
         return 0
     fi
 
     liste="Hedef dizin: $(path "$1")"$'\n\n'
-    liste+=$(printf '%s\0' "${kayitlar[@]}" | temizlik_adaylarini_listele) || return 1
+    if ! { liste+=$(printf '%s\0' "${kayitlar[@]}" | temizlik_adaylarini_listele); } 2>> "$log_dosyasi"; then
+        echo "Temizlik listesi hazırlanamadı." >&2
+        log_yaz "HATA" "Temizlik listesi hazırlanamadı. Hedef: $1"
+        return 1
+    fi
 
     "$onay" "$liste"
     case $? in
-        0) ;;
-        1) printf 'İptal edildi. Hiçbir şey silinmedi.\n'; return 0 ;;
-        *) return 1 ;;
+        0)
+            log_yaz "BILGI" "Temizlik onaylandı. Hedef: $1" || return 1
+            ;;
+        1)
+            echo "İptal edildi. Hiçbir şey silinmedi."
+            log_yaz "BILGI" "Temizlik iptal edildi. Hedef: $1" || return 1
+            return 0
+            ;;
+        *)
+            log_yaz "HATA" "Temizlik onayı alınamadı. Hedef: $1"
+            return 1
+            ;;
     esac
 
     printf '\n'
@@ -432,21 +449,27 @@ temizle() (
 
             if [[ $tur == f ]]; then
                 # -f: salt okunur dosyada soru sormaz, izin hatalarını yine yazar
-                if rm -f -- "$yol"; then
+                if rm -f -- "$yol" 2>> "$log_dosyasi"; then
                     printf 'Silindi: %s\n' "$gosterim"
+                    log_yaz "BILGI" "Dosya silindi: $gosterim" || return 1
                     silinen_dosya=$((silinen_dosya + 1))
                     # Link sayısı 1 değilse içerik başka adla durur, alan boşalmaz.
                     if (( sert_link == 1 )); then
                         bosalan=$((bosalan + blok * 512))
                     fi
                 else
+                    echo "Dosya silinemedi: $gosterim" >&2
+                    log_yaz "HATA" "Dosya silinemedi: $gosterim" || return 1
                     hatali=$((hatali + 1))
                 fi
             # rmdir yalnızca boş dizini siler.
-            elif rmdir -- "$yol"; then
+            elif rmdir -- "$yol" 2>> "$log_dosyasi"; then
                 printf 'Silindi (dizin): %s\n' "$gosterim"
+                log_yaz "BILGI" "Dizin silindi: $gosterim" || return 1
                 silinen_dizin=$((silinen_dizin + 1))
             else
+                echo "Dizin silinemedi: $gosterim" >&2
+                log_yaz "HATA" "Dizin silinemedi: $gosterim" || return 1
                 hatali=$((hatali + 1))
             fi
         done
@@ -459,6 +482,12 @@ temizle() (
     printf 'Silinen dizin sayısı       : %d\n' "$silinen_dizin"
     printf 'Silinemeyen                : %d\n' "$hatali"
     printf 'Tahmini boşalan alan       : %s (%s bayt)\n' "$okunabilir_alan" "$bosalan"
+
+    local seviye="BILGI"
+    if (( hatali > 0 )); then
+        seviye="HATA"
+    fi
+    log_yaz "$seviye" "Temizlik tamamlandı. Hedef: $1 | Dosya: $silinen_dosya | Dizin: $silinen_dizin | Hata: $hatali | Alan: $okunabilir_alan" || return 1
 
     (( hatali == 0 )) # silinemeyen varsa çıkış kodu 1
 )
