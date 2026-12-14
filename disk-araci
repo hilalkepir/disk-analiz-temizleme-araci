@@ -1,16 +1,25 @@
 #!/bin/bash
 
+# ==================================================
+# PROJE DİZİNİNİN BELİRLENMESİ
+# ==================================================
 script_path=$(readlink -f -- "${BASH_SOURCE[0]}") || {
     printf 'Programın dosya yolu bulunamadı.\n' >&2
     exit 1
 }
 project_dir=${script_path%/*}
 
+# ==================================================
+# KÜTÜPHANE VE ARAYÜZLERİN YÜKLENMESİ
+# ==================================================
 source "$project_dir/lib/disk.sh" || exit 1
 source "$project_dir/ui/cli.sh"   || exit 1
 source "$project_dir/ui/tui.sh"   || exit 1
 source "$project_dir/ui/gui.sh"   || exit 1
 
+# ==================================================
+# LOG VE AYARLARIN HAZIRLANMASI
+# ==================================================
 # log dosyası olusturuldu mu kontrol
 if ! log_hazirla; then
     exit 1
@@ -20,6 +29,9 @@ if ! ayarlari_yukle; then
     exit 1
 fi
 
+# ==================================================
+# ÇALIŞMA KİPİNİN SEÇİLMESİ
+# ==================================================
 case "${1:---yardim}" in
     --yardim|--help|-h) yardim_goster ;;
     --cli)

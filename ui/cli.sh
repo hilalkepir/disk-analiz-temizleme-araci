@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+# ==================================================
+# YARDIM EKRANI
+# ==================================================
 yardim_goster() {
     cat <<'EOF'
 Disk Analizi ve Temizleme Aracı
@@ -36,6 +39,9 @@ Rapor dizini:
 EOF
 }
 
+# ==================================================
+# TERMİNAL ONAYI
+# ==================================================
 # temizle için terminal onayı. $1: önizleme metni.
 # Dönüş: 0 evet, 1 hayır, 2 soru sorulamadı (terminal yok).
 terminal_onayi() {
@@ -50,6 +56,9 @@ terminal_onayi() {
     [[ ${cevap,,} == evet ]]
 }
 
+# ==================================================
+# PARAMETRE KONTROLÜ VE KOMUT YÖNLENDİRME
+# ==================================================
 cli_calistir() {
     local komut=${1:-}
     local dizin=${2:-}

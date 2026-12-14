@@ -1,8 +1,14 @@
 #!/bin/bash
 
+# ==================================================
+# TARAMA FİLTRELERİ
+# ==================================================
 tarama_filtresi=()
 du_filtresi=()
 
+# ==================================================
+# ORTAK YARDIMCI FONKSİYONLAR
+# ==================================================
 taslak_islev() {
     printf 'Henüz uygulanmadı: %s\n' "$1" >&2
     return 1
@@ -30,6 +36,9 @@ hedef_dizine_gir() {
     fi
 }
 
+# ==================================================
+# DİSK VE INODE RAPORU
+# ==================================================
 disk_raporu() {
     gerekli_komutlari_denetle df || return 1
     log_yaz "BILGI" "Disk raporu başlatıldı. Hedef: $1" || return 1
@@ -51,6 +60,9 @@ disk_raporu() {
     log_yaz "BILGI" "Disk raporu tamamlandı. Hedef: $1" || return 1
 }
 
+# ==================================================
+# ÇIKTI VE BOYUT BİÇİMLENDİRME
+# ==================================================
 path() {
     # Kontrol karakterleri varsa yolu tek satırda göster.
     if [[ $1 == *[[:cntrl:]]* ]]; then
@@ -77,6 +89,9 @@ boyut_listesini_bicimlendir() {
     done
 }
 
+# ==================================================
+# EN BÜYÜK DOSYA VE DİZİNLER
+# ==================================================
 # Alt kabuk sayesinde dizin değişikliği ve pipefail bu işlemle sınırlı kalır.
 en_buyukleri_listele() (
     set -o pipefail # pipe hatalarını yakalamak için
@@ -118,6 +133,9 @@ en_buyukleri_listele() (
     log_yaz "BILGI" "En büyük dosya ve dizin analizi tamamlandı. Hedef: $1" || return 1
 )
 
+# ==================================================
+# YİNELENEN DOSYA ANALİZİ
+# ==================================================
 icerikleri_karsilastir() {
     local indeks ozet ilk_indeks sonuc
     local -A ozet_gruplari=()
@@ -154,7 +172,7 @@ icerikleri_karsilastir() {
             fi
             # cmp ile dosya içeriklerini karşılaştır, -s sessiz mod, sadece exit code döndürür
             cmp -s -- "${dosyalar[$ilk_indeks]}" "${dosyalar[$indeks]}"
-            sonuc=$? #  0  aynı, 1  farklı, 2  hata
+            sonuc=$? # 0 aynı, 1 farklı, 2 hata
             if (( sonuc == 1 )); then
                 printf 'Dosya içerikleri doğrulanamadı: %s\n' "${dosyalar[$indeks]}" >&2
                 return 1
@@ -208,11 +226,11 @@ boyut_adaylarini_grupla() {
         diskte_kplnan_alan+=("$((blok * blok_birimi))")
         sert_link_sayilari+=("$sert_link")
         # boyutlara gore gruplama yap, boyutlar key, indeksler value
-        uyeler[$boyut]+=" $indeks"  
+        uyeler[$boyut]+=" $indeks"
         adetler[$boyut]=$(( ${adetler[$boyut]:-0} + 1 ))
     done
 
-    # 2 ve üstü dosya sayisinda grup 
+    # 2 ve üstü dosya sayisinda grup
     for boyut in "${!uyeler[@]}"; do
         if (( adetler[$boyut] < 2 )); then
             continue
@@ -261,6 +279,9 @@ yinelenenleri_bul() (
     log_yaz "BILGI" "Yinelenen dosya analizi tamamlandı. Hedef: $1"
 )
 
+# ==================================================
+# TEMİZLİK AYARLARI
+# ==================================================
 # Temizlik kuralları: onizle ve temizle aynı tanımları kullanır.
 ayarlari_yukle() {
     TEMIZLIK_GUN="${TEMIZLIK_GUN:-30}"
@@ -274,6 +295,9 @@ ayarlari_yukle() {
 
 TEMIZLIK_DESENLERI=('*.tmp' '*.temp' '*~' '*.bak' '*.swp' '*.csv' '.DS_Store' 'Thumbs.db')
 
+# ==================================================
+# TEMİZLİK ADAYLARI VE ÖNİZLEME
+# ==================================================
 # Çağıran hedef dizine girmiş olmalı. Adayları NUL ayraçlı kayıtlar olarak üretir.
 # Kayıt: tip (f/d), boyut, 512 baytlık blok sayısı, sert link sayısı, mtime, yol
 temizlik_adaylarini_bul() {
@@ -387,6 +411,9 @@ temizlik_onizle() (
     log_yaz "BILGI" "Temizlik önizlemesi tamamlandı. Hedef: $1"
 )
 
+# ==================================================
+# ONAYLI TEMİZLİK
+# ==================================================
 # Kullanım: temizle <dizin> <onay_fonksiyonu>
 # Önizlemedeki adayları onay alındıktan sonra kalıcı olarak siler.
 # Onay fonksiyonu önizleme metnini ($1) kendi arayüzünde gösterip sorar
@@ -504,40 +531,45 @@ temizle() (
     (( hatali == 0 )) # silinemeyen varsa çıkış kodu 1
 )
 
+# ==================================================
+# LOG İŞLEMLERİ
+# ==================================================
 log_hazirla(){
     local log_dizini="$HOME/.local/state/disk-araci" # kullanici ev dizini altinda log dizini
     #log_dosyasi
     #baska fonsiyonlarda kullanabilsin
     #dosyanin tam yolunu belirler
-    log_dosyasi="$log_dizini/disk-araci.log" 
-
+    log_dosyasi="$log_dizini/disk-araci.log"
 
     if ! mkdir -p -- "$log_dizini"; then # dizin yoksa olustur
         echo "Log dizini oluşturulamadı: $log_dizini" >&2 # hata mesajını standart hata kanalına yaz
         return 1 #hata
     fi
-    if ! touch -- "$log_dosyasi"; then # 
+    if ! touch -- "$log_dosyasi"; then
         echo "Log dosyası hazırlanamadı: $log_dosyasi" >&2
-        return 1 #hata 
+        return 1 #hata
     fi
 }
 
 log_yaz() {
     local seviye=$1 # ilk parametreyi alır
-    local mesaj=$2 #ikinci parametre 
+    local mesaj=$2 #ikinci parametre
     local tarih # fonksiyona ozel tarih degiskeni
 
     tarih=$(date '+%Y-%m-%d %H:%M:%S') || return 1 # guncel tarih-saat al
     echo "$tarih [$seviye] $mesaj" >> "$log_dosyasi" || return 1 # log dosyasına yaz
 }
 
+# ==================================================
+# KAPSAMLI RAPOR
+# ==================================================
 rapor_hatasi() {
     echo "$1" >&2
     log_yaz HATA "$1"
     return 1
 }
 
-kapsamli_rapor() ( 
+kapsamli_rapor() (
     gerekli_komutlari_denetle realpath mkdir mktemp date cat sed || return 1
     local hedef durum dizin dosya tarih bolum hata=0
     local -a tarama_filtresi=() du_filtresi=()
@@ -601,13 +633,16 @@ kapsamli_rapor() (
     log_yaz BILGI "Kapsamlı rapor tamamlandı: $dosya"
 )
 
+# ==================================================
+# CRON İLE ZAMANLAMA
+# ==================================================
 cron_gorevlerini_oku() {
     local dosya=$1 hata # hata degisken komutun hata ciktisini saklamak icin
 
-    # LC_ALL=C ile hata mesajlarını İngilizce alıyoruz, 
-    #  "no crontab for user" gibi mesajları doğru şekilde kontrol edebiliriz.
+    # LC_ALL=C ile hata mesajlarını İngilizce alıyoruz,
+    # "no crontab for user" gibi mesajları doğru şekilde kontrol edebiliriz.
     if ! hata=$(LC_ALL=C crontab -l 2>&1 > "$dosya"); then # gecici olarak dosyaya (normal cikti)
-        if [[ $hata == "no crontab for "* && $hata != *$'\n'* ]]; then # ( hata cikti) hata degiskeni
+        if [[ $hata == "no crontab for "* && $hata != *$'\n'* ]]; then # (hata cikti) hata degiskeni
             return 0
         fi
         rapor_hatasi "Cron görevleri okunamadı: $hata"
@@ -615,7 +650,7 @@ cron_gorevlerini_oku() {
     fi
 }
 
-# {} mevcut kabuk , () alt kabuk
+# {} mevcut kabuk, () alt kabuk
 raporu_zamanla() (
     local dizin=$1 siklik=${2:-haftalik}
     local zaman gecici hedef
@@ -643,7 +678,7 @@ raporu_zamanla() (
     fi
 
     gecici=$(mktemp) || return 1 # mktemp : geçici dosya oluştur.
-    trap 'rm -f -- "$gecici"' EXIT # trap 'komut' EXIT 
+    trap 'rm -f -- "$gecici"' EXIT # trap 'komut' EXIT
     # Kabuk sona erdiğinde komutu çalıştır
     cron_gorevlerini_oku "$gecici" || return 1
 
