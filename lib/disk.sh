@@ -9,8 +9,9 @@ taslak_islev() {
 gerekli_komutlari_denetle() {
     local komut
     for komut in "$@"; do
-        if ! command -v "$komut" >/dev/null 2>&1; then
+        if ! command -v "$komut" >/dev/null 2>&1; then # Normal çıktıyı ve hata çıktısını sustur.
             printf 'Gerekli komut bulunamadı: %s\n' "$komut" >&2
+            log_yaz "HATA" "Gerekli komut bulunamadı: $komut"
             return 1
         fi
     done
@@ -21,26 +22,30 @@ gerekli_komutlari_denetle() {
 hedef_dizine_gir() {
     if ! CDPATH= cd -- "$1"; then
         printf 'Hedef dizine girilemedi: %s\n' "$1" >&2
+        log_yaz "HATA" "Hedef dizine girilemedi: $1"
         return 1
     fi
 }
 
 disk_raporu() {
     gerekli_komutlari_denetle df || return 1
-
+    log_yaz "BILGI" "Disk raporu başlatıldı. Hedef: $1" || return 1
     printf 'Hedef dizin: %s\n\n' "$1"
 
     printf 'Disk alanı\n'
-    if ! df -h -- "$1"; then
+    if ! df -h -- "$1" 2>> "$log_dosyasi"; then
         printf 'Disk alanı bilgisi alınamadı.\n' >&2
+        log_yaz "HATA" "Disk alanı bilgisi alınamadı. Hedef: $1"
         return 1
     fi
 
     printf '\nInode kullanımı\n'
-    if ! df -i -- "$1"; then
+    if ! df -i -- "$1" 2>> "$log_dosyasi"; then # 2>> hata ciktisini dosya sonuna ekler
         printf 'Inode bilgisi alınamadı.\n' >&2
+        log_yaz "HATA" "Inode bilgisi alınamadı. Hedef: $1"
         return 1
     fi
+    log_yaz "BILGI" "Disk raporu tamamlandı. Hedef: $1" || return 1
 }
 
 path() {
@@ -76,6 +81,8 @@ en_buyukleri_listele() (
     gerekli_komutlari_denetle find du sort sed numfmt || return 1
     hedef_dizine_gir "$1" || return 1
 
+    log_yaz "BILGI" "En büyük dosya ve dizin analizi başlatıldı. Hedef: $1" || return 1
+
     printf 'Hedef dizin: '
     path "$1"
     printf '\nEn büyük 10 dosya (içerik boyutu)\n'
@@ -85,7 +92,8 @@ en_buyukleri_listele() (
         sort -z -nr | # siralama boyuta göre ters,-z kayitlari null ile ayir, -n sayisal siralama, -r reversle
         sed -z -n '1,10p' | # sed: stream editor, -z: kayitlari null ile ayir, -n: normal ciktiyi bastirma, 1,10p: ilk 10 kaydi yazdir
         birim_cevir -z --delimiter=$'\t' | # numfmt: sayilari bicimlendir, --to=si: SI birimlerine cevir, --suffix=B: B ekle, --delimiter=$'\t': tab ile ayir
-        boyut_listesini_bicimlendir); then # kendi yazdigim boyut bicimlendirme fonk
+        boyut_listesini_bicimlendir) 2>> "$log_dosyasi"; then # 2>> hata ciktisini dosya sonuna ekler
+        log_yaz "HATA" "Dosya taraması tamamlanamadı. Hedef: $1"
         printf 'Dosya taraması tamamlanamadı.\n' >&2
         return 1
     fi
@@ -98,11 +106,13 @@ en_buyukleri_listele() (
         sort -z -nr |
         sed -z -n '1,10p' |
         birim_cevir -z --delimiter=$'\t' |
-        boyut_listesini_bicimlendir); then
+        boyut_listesini_bicimlendir) 2>> "$log_dosyasi"; then
+        log_yaz "HATA" "Dizin taraması tamamlanamadı. Hedef: $1"
         printf 'Dizin taraması tamamlanamadı.\n' >&2
         return 1
     fi
     printf '%s\n' "${liste:-Sonuç bulunamadı.}"
+    log_yaz "BILGI" "En büyük dosya ve dizin analizi tamamlandı. Hedef: $1" || return 1
 )
 
 icerikleri_karsilastir() {
@@ -229,11 +239,14 @@ yinelenenleri_bul() (
     gerekli_komutlari_denetle find stat sha256sum cmp numfmt sed || return 1
     hedef_dizine_gir "$1" || return 1
 
+    log_yaz "BILGI" "Yinelenen dosya analizi başlatıldı. Hedef: $1" || return 1
+
     #dosya hakkında bilgi için stat kullanildi. %d:%i(cihaz ve inode numarası)
     # %s (size,dosya içerik boyutu) %b (blok) %B (blok birimi) %h (hard link) %n (dosya yolu) \0 (ayirac)
     if ! liste=$(find . -type f -exec stat --printf='%d:%i\0%s\0%b\0%B\0%h\0%n\0' -- {} + |
-        boyut_adaylarini_grupla); then
+        boyut_adaylarini_grupla) 2>> "$log_dosyasi"; then
         printf 'Dosya analizi tamamlanamadı.\n' >&2
+        log_yaz "HATA" "Yinelenen dosya analizi tamamlanamadı. Hedef: $1"
         return 1
     fi
 
@@ -241,6 +254,8 @@ yinelenenleri_bul() (
     path "$1"
     printf '\nYinelenen dosyalar\n'
     printf '%s\n' "$liste"
+
+    log_yaz "BILGI" "Yinelenen dosya analizi tamamlandı. Hedef: $1"
 )
 
 # Temizlik kuralları: onizle ve temizle aynı tanımları kullanır.
@@ -343,8 +358,12 @@ temizlik_onizle() (
     gerekli_komutlari_denetle find numfmt sed || return 1
     hedef_dizine_gir "$1" || return 1
 
-    if ! liste=$(temizlik_adaylarini_bul | temizlik_adaylarini_listele); then
+    log_yaz "BILGI" "Temizlik önizlemesi başlatıldı. Hedef: $1" || return 1
+
+    if ! liste=$(temizlik_adaylarini_bul |
+        temizlik_adaylarini_listele) 2>> "$log_dosyasi"; then
         printf 'Temizlik taraması tamamlanamadı.\n' >&2
+        log_yaz "HATA" "Temizlik taraması tamamlanamadı. Hedef: $1"
         return 1
     fi
 
@@ -352,6 +371,8 @@ temizlik_onizle() (
     path "$1"
     printf '\n%s\n' "$liste"
     printf '\nBu bir önizlemedir, hiçbir dosya silinmedi.\n'
+
+    log_yaz "BILGI" "Temizlik önizlemesi tamamlandı. Hedef: $1"
 )
 
 # Kullanım: temizle <dizin> <onay_fonksiyonu>
@@ -379,12 +400,12 @@ temizle() (
     durum=${kayitlar[-1]}
     unset 'kayitlar[-1]'
     if (( durum != 0 || ${#kayitlar[@]} % 6 != 0 )); then
-        printf 'Temizlik taraması tamamlanamadı. Hiçbir şey silinmedi.\n' >&2
+        log_yaz "HATA" "Temizlik taraması tamamlanamadı. Hedef: $1" || return 1
         return 1
     fi
 
     if (( ${#kayitlar[@]} == 0 )); then
-        printf 'Temizlik adayı bulunamadı. Hiçbir şey silinmedi.\n'
+        log_yaz "BILGI" "Temizlik adayı bulunamadı. Hedef: $1" || return 1
         return 0
     fi
 
