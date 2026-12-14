@@ -531,18 +531,13 @@ log_yaz() {
     echo "$tarih [$seviye] $mesaj" >> "$log_dosyasi" || return 1 # log dosyasına yaz
 }
 
-
-
-
 rapor_hatasi() {
     echo "$1" >&2
     log_yaz HATA "$1"
     return 1
 }
 
-kapsamli_rapor() (
-    set +e
-    umask 077
+kapsamli_rapor() ( 
     gerekli_komutlari_denetle realpath mkdir mktemp date cat sed || return 1
     local hedef durum dizin dosya tarih bolum hata=0
     local -a tarama_filtresi=() du_filtresi=()
@@ -606,12 +601,87 @@ kapsamli_rapor() (
     log_yaz BILGI "Kapsamlı rapor tamamlandı: $dosya"
 )
 
-raporu_zamanla() { 
-    
-    taslak_islev 'rapor zamanlama'
+cron_gorevlerini_oku() {
+    local dosya=$1 hata # hata degisken komutun hata ciktisini saklamak icin
+
+    # LC_ALL=C ile hata mesajlarını İngilizce alıyoruz, 
+    #  "no crontab for user" gibi mesajları doğru şekilde kontrol edebiliriz.
+    if ! hata=$(LC_ALL=C crontab -l 2>&1 > "$dosya"); then # gecici olarak dosyaya (normal cikti)
+        if [[ $hata == "no crontab for "* && $hata != *$'\n'* ]]; then # ( hata cikti) hata degiskeni
+            return 0
+        fi
+        rapor_hatasi "Cron görevleri okunamadı: $hata"
+        return 1
+    fi
 }
 
-zamanlamayi_kaldir() {
-    
-    taslak_islev 'rapor zamanlamasını kaldırma'
-}
+# {} mevcut kabuk , () alt kabuk
+raporu_zamanla() (
+    local dizin=$1 siklik=${2:-haftalik}
+    local zaman gecici hedef
+
+    gerekli_komutlari_denetle crontab mktemp sed realpath rm || return 1
+    case "$siklik" in
+        gunluk)   zaman="0 9 * * *" ;; # Her gün saat 09.00.
+        haftalik) zaman="0 9 * * 0" ;; # Her pazar saat 09.00.
+        aylik)    zaman="0 9 1 * *" ;; # Her ayın 1. günü saat 09.00.
+        *)
+            rapor_hatasi "Geçersiz zamanlama: $siklik"
+            return 1
+            ;;
+    esac
+
+    if [[ ! -d "$dizin" ]] || ! hedef=$(realpath -e -- "$dizin"); then
+        rapor_hatasi "Geçersiz hedef dizin: $dizin"
+        return 1
+    fi
+    # cron komutuna eklenecek dosya yollarini kontrol eder
+    if [[ $hedef$script_path == *"'"* || $hedef$script_path == *%* ||
+          $dizin$hedef$script_path == *[[:cntrl:]]* ]]; then
+        rapor_hatasi "Dizin veya betik yolu cron için desteklenmeyen karakter içeriyor."
+        return 1
+    fi
+
+    gecici=$(mktemp) || return 1 # mktemp : geçici dosya oluştur.
+    trap 'rm -f -- "$gecici"' EXIT # trap 'komut' EXIT 
+    # Kabuk sona erdiğinde komutu çalıştır
+    cron_gorevlerini_oku "$gecici" || return 1
+
+    # Önceki rapor görevini çıkar, diğer görevleri koru.
+    sed -i '/ # DISK_ARACI_RAPOR$/d' "$gecici" || return 1 # sed : dosya icindeki satirlari duzenler
+    echo "$zaman TEMIZLIK_GUN=$TEMIZLIK_GUN /bin/bash '$script_path' kapsamli-rapor '$hedef' # DISK_ARACI_RAPOR" >> "$gecici" || return 1
+
+    if ! crontab "$gecici" 2>> "$log_dosyasi"; then
+        rapor_hatasi "Rapor zamanlanamadı."
+        return 1
+    fi
+    echo "Rapor zamanlandı: $siklik"
+    log_yaz "BILGI" "Rapor zamanlandı: $siklik | Hedef: $hedef"
+)
+
+zamanlamayi_kaldir() (
+    local gecici
+    gerekli_komutlari_denetle crontab mktemp grep sed rm || return 1
+
+    gecici=$(mktemp) || return 1
+    trap 'rm -f -- "$gecici"' EXIT
+    cron_gorevlerini_oku "$gecici" || return 1
+
+    grep -q ' # DISK_ARACI_RAPOR$' "$gecici" || { # grep -q : dosyada aranan satir yoksa true doner
+        if (( $? != 1 )); then
+            rapor_hatasi "Cron görevi aranamadı."
+            return 1
+        fi
+        echo "Zamanlanmış rapor bulunamadı."
+        log_yaz "BILGI" "Zamanlanmış rapor bulunamadı."
+        return 0
+    }
+
+    sed -i '/ # DISK_ARACI_RAPOR$/d' "$gecici" || return 1
+    if ! crontab "$gecici" 2>> "$log_dosyasi"; then
+        rapor_hatasi "Zamanlama kaldırılamadı."
+        return 1
+    fi
+    echo "Rapor zamanlaması kaldırıldı."
+    log_yaz "BILGI" "Rapor zamanlaması kaldırıldı."
+)
