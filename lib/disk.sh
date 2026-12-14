@@ -88,11 +88,11 @@ en_buyukleri_listele() (
     printf '\nEn büyük 10 dosya (içerik boyutu)\n'
     # Hedef dizin ve tüm alt dizinlerdeki dosyalar arasından en büyük 10'unu seç.
     # Gizli dosyalar ve gizli dizinlerin içindeki dosyalar da taramaya dahildir.
-    if ! liste=$(find . -type f -printf '%s\t%p\0' |
+    if ! { liste=$(find . -type f -printf '%s\t%p\0' |
         sort -z -nr | # siralama boyuta göre ters,-z kayitlari null ile ayir, -n sayisal siralama, -r reversle
         sed -z -n '1,10p' | # sed: stream editor, -z: kayitlari null ile ayir, -n: normal ciktiyi bastirma, 1,10p: ilk 10 kaydi yazdir
         birim_cevir -z --delimiter=$'\t' | # numfmt: sayilari bicimlendir, --to=si: SI birimlerine cevir, --suffix=B: B ekle, --delimiter=$'\t': tab ile ayir
-        boyut_listesini_bicimlendir) 2>> "$log_dosyasi"; then # 2>> hata ciktisini dosya sonuna ekler
+        boyut_listesini_bicimlendir); } 2>> "$log_dosyasi"; then # 2>> hata ciktisini dosya sonuna ekler
         log_yaz "HATA" "Dosya taraması tamamlanamadı. Hedef: $1"
         printf 'Dosya taraması tamamlanamadı.\n' >&2
         return 1
@@ -102,11 +102,11 @@ en_buyukleri_listele() (
     printf '\nEn büyük 10 alt dizin (disk kullanımı)\n'
     # Yalnızca hedefin bir seviye altındaki dizinleri listele.
     # dosyalar -> find, dizinler -> find + du
-    if ! liste=$(find . -mindepth 1 -maxdepth 1 -type d -exec du -s -B1 -0 -- {} + |
+    if ! { liste=$(find . -mindepth 1 -maxdepth 1 -type d -exec du -s -B1 -0 -- {} + |
         sort -z -nr |
         sed -z -n '1,10p' |
         birim_cevir -z --delimiter=$'\t' |
-        boyut_listesini_bicimlendir) 2>> "$log_dosyasi"; then
+        boyut_listesini_bicimlendir); } 2>> "$log_dosyasi"; then
         log_yaz "HATA" "Dizin taraması tamamlanamadı. Hedef: $1"
         printf 'Dizin taraması tamamlanamadı.\n' >&2
         return 1
@@ -243,8 +243,8 @@ yinelenenleri_bul() (
 
     #dosya hakkında bilgi için stat kullanildi. %d:%i(cihaz ve inode numarası)
     # %s (size,dosya içerik boyutu) %b (blok) %B (blok birimi) %h (hard link) %n (dosya yolu) \0 (ayirac)
-    if ! liste=$(find . -type f -exec stat --printf='%d:%i\0%s\0%b\0%B\0%h\0%n\0' -- {} + |
-        boyut_adaylarini_grupla) 2>> "$log_dosyasi"; then
+    if ! { liste=$(find . -type f -exec stat --printf='%d:%i\0%s\0%b\0%B\0%h\0%n\0' -- {} + |
+        boyut_adaylarini_grupla); } 2>> "$log_dosyasi"; then
         printf 'Dosya analizi tamamlanamadı.\n' >&2
         log_yaz "HATA" "Yinelenen dosya analizi tamamlanamadı. Hedef: $1"
         return 1
@@ -360,8 +360,8 @@ temizlik_onizle() (
 
     log_yaz "BILGI" "Temizlik önizlemesi başlatıldı. Hedef: $1" || return 1
 
-    if ! liste=$(temizlik_adaylarini_bul |
-        temizlik_adaylarini_listele) 2>> "$log_dosyasi"; then
+    if ! { liste=$(temizlik_adaylarini_bul |
+        temizlik_adaylarini_listele); } 2>> "$log_dosyasi"; then
         printf 'Temizlik taraması tamamlanamadı.\n' >&2
         log_yaz "HATA" "Temizlik taraması tamamlanamadı. Hedef: $1"
         return 1
