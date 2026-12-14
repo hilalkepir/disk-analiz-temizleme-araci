@@ -354,12 +354,95 @@ temizlik_onizle() (
     printf '\nBu bir önizlemedir, hiçbir dosya silinmedi.\n'
 )
 
-temizle() {
-    
-    taslak_islev 'onaylı temizlik'
-}
+# Kullanım: temizle <dizin> <onay_fonksiyonu>
+# Önizlemedeki adayları onay alındıktan sonra kalıcı olarak siler.
+# Onay fonksiyonu önizleme metnini ($1) kendi arayüzünde gösterip sorar
+# (CLI: terminal_onayi; TUI ve GUI kendi fonksiyonlarını verecek).
+# Onay fonksiyonunun dönüşü: 0 evet, 1 hayır, 2 soru sorulamadı.
+temizle() (
+    set -o pipefail
+    local onay=$2 liste durum tur i blok sert_link yol gosterim okunabilir_alan
+    local silinen_dosya=0 silinen_dizin=0 hatali=0 bosalan=0
+    local -a kayitlar=()
 
-raporu_zamanla() {
+    # Onay fonksiyonu yoksa asla silme yapma.
+    if ! declare -F -- "$onay" >/dev/null; then
+        printf 'Onay fonksiyonu bulunamadı: %s. Hiçbir şey silinmedi.\n' "$onay" >&2
+        return 1
+    fi
+    gerekli_komutlari_denetle find numfmt sed rm rmdir || return 1
+    hedef_dizine_gir "$1" || return 1
+
+    # Tek tarama: listelenen ve silinen kayıtlar aynı olsun.
+    # find'ın çıkış kodu akışın sonuna eklenir, sonra diziden ayrılır.
+    mapfile -d '' kayitlar < <(temizlik_adaylarini_bul; printf '%s\0' "$?")
+    durum=${kayitlar[-1]}
+    unset 'kayitlar[-1]'
+    if (( durum != 0 || ${#kayitlar[@]} % 6 != 0 )); then
+        printf 'Temizlik taraması tamamlanamadı. Hiçbir şey silinmedi.\n' >&2
+        return 1
+    fi
+
+    if (( ${#kayitlar[@]} == 0 )); then
+        printf 'Temizlik adayı bulunamadı. Hiçbir şey silinmedi.\n'
+        return 0
+    fi
+
+    liste="Hedef dizin: $(path "$1")"$'\n\n'
+    liste+=$(printf '%s\0' "${kayitlar[@]}" | temizlik_adaylarini_listele) || return 1
+
+    "$onay" "$liste"
+    case $? in
+        0) ;;
+        1) printf 'İptal edildi. Hiçbir şey silinmedi.\n'; return 0 ;;
+        *) return 1 ;;
+    esac
+
+    printf '\n'
+    # Kayıt başına 6 alan: tip, boyut, blok, sert link, mtime, yol.
+    # İki tur: önce dosyalar (f), sonra boş dizinler (d).
+    for tur in f d; do
+        for (( i = 0; i < ${#kayitlar[@]}; i += 6 )); do
+            [[ ${kayitlar[i]} == "$tur" ]] || continue
+            blok=${kayitlar[i + 2]}
+            sert_link=${kayitlar[i + 3]}
+            yol=${kayitlar[i + 5]}
+            gosterim=$(path "$yol") || return 1
+
+            if [[ $tur == f ]]; then
+                # -f: salt okunur dosyada soru sormaz, izin hatalarını yine yazar
+                if rm -f -- "$yol"; then
+                    printf 'Silindi: %s\n' "$gosterim"
+                    silinen_dosya=$((silinen_dosya + 1))
+                    # Link sayısı 1 değilse içerik başka adla durur, alan boşalmaz.
+                    if (( sert_link == 1 )); then
+                        bosalan=$((bosalan + blok * 512))
+                    fi
+                else
+                    hatali=$((hatali + 1))
+                fi
+            # rmdir yalnızca boş dizini siler.
+            elif rmdir -- "$yol"; then
+                printf 'Silindi (dizin): %s\n' "$gosterim"
+                silinen_dizin=$((silinen_dizin + 1))
+            else
+                hatali=$((hatali + 1))
+            fi
+        done
+    done
+
+    okunabilir_alan=$(birim_cevir --format='%.2f' --round=nearest "$bosalan" |
+        sed -E 's/([0-9])([A-Z]+)$/\1 \2/') || return 1
+    printf '\n----------------------------------------\n'
+    printf 'Silinen dosya sayısı       : %d\n' "$silinen_dosya"
+    printf 'Silinen dizin sayısı       : %d\n' "$silinen_dizin"
+    printf 'Silinemeyen                : %d\n' "$hatali"
+    printf 'Tahmini boşalan alan       : %s (%s bayt)\n' "$okunabilir_alan" "$bosalan"
+
+    (( hatali == 0 )) # silinemeyen varsa çıkış kodu 1
+)
+
+raporu_zamanla() { 
     
     taslak_islev 'rapor zamanlama'
 }

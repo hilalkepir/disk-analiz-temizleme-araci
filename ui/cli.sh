@@ -14,12 +14,26 @@ Komutlar:
   en-buyuk           En büyük dosya ve dizinler
   yinelenenler       Aynı içerikli dosyaları ve tahmini alan kazancını göster
   onizle             Temizlik adaylarını göster (silmez)
-  temizle            Onaylı temizlik
+  temizle            Adayları göster, onay alıp sil
   zamanla            Cron ile rapor zamanlama
   zamanlama-kaldir   Rapor zamanlamasını kaldırma
 
-Onaylı temizlik, zamanlama ve arayüzler taslaktır.
+Zamanlama ve arayüzler taslaktır.
 EOF
+}
+
+# temizle için terminal onayı. $1: önizleme metni.
+# Dönüş: 0 evet, 1 hayır, 2 soru sorulamadı (terminal yok).
+terminal_onayi() {
+    local cevap
+    if [[ ! -t 0 ]]; then
+        printf 'Onay için etkileşimli bir terminal gerekli. Hiçbir şey silinmedi.\n' >&2
+        return 2
+    fi
+    printf '%s\n\n' "$1"
+    # Yanlışlıkla onayı önlemek için kelimenin tam yazılması şart (EVET de olur).
+    read -r -p "Listelenenler kalıcı olarak silinecek. Onaylamak için 'evet' yazın: " cevap || return 1
+    [[ ${cevap,,} == evet ]]
 }
 
 cli_calistir() {
@@ -54,7 +68,7 @@ cli_calistir() {
         en-buyuk) en_buyukleri_listele "$dizin" ;;
         yinelenenler) yinelenenleri_bul "$dizin" ;;
         onizle) temizlik_onizle "$dizin" ;;
-        temizle) temizle "$dizin" ;;
+        temizle) temizle "$dizin" terminal_onayi ;;
         zamanla) raporu_zamanla "$dizin" ;;
     esac
 }
