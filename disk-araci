@@ -16,6 +16,10 @@ if ! log_hazirla; then
     exit 1
 fi
 
+if ! ayarlari_yukle; then
+    exit 1
+fi
+
 case "${1:---yardim}" in
     --yardim|--help|-h) yardim_goster ;;
     --cli)

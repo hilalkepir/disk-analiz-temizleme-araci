@@ -259,7 +259,16 @@ yinelenenleri_bul() (
 )
 
 # Temizlik kuralları: onizle ve temizle aynı tanımları kullanır.
-TEMIZLIK_GUN=30 # TASLAK (sonraki adım): gün eşiği --gun N bayrağıyla değiştirilebilecek.
+ayarlari_yukle() {
+    TEMIZLIK_GUN="${TEMIZLIK_GUN:-30}"
+
+    if [[ ! "$TEMIZLIK_GUN" =~ ^[1-9][0-9]*$ ]]; then
+        echo "Hata: TEMIZLIK_GUN pozitif bir tam sayı olmalıdır." >&2
+        log_yaz "HATA" "Geçersiz TEMIZLIK_GUN değeri: $TEMIZLIK_GUN"
+        return 1
+    fi
+}
+
 TEMIZLIK_DESENLERI=('*.tmp' '*.temp' '*~' '*.bak' '*.swp' '*.csv' '.DS_Store' 'Thumbs.db')
 
 # Çağıran hedef dizine girmiş olmalı. Adayları NUL ayraçlı kayıtlar olarak üretir.

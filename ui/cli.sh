@@ -18,6 +18,11 @@ Komutlar:
   zamanla            Cron ile rapor zamanlama
   zamanlama-kaldir   Rapor zamanlamasını kaldırma
 
+Ortam değişkeni:
+  TEMIZLIK_GUN   Önizleme ve temizlik için en az kaç tam gün geçmiş olmalı?
+                 Başında sıfır olmayan pozitif tam sayı. Boşsa veya ayarlanmamışsa 30.
+  Örnek: TEMIZLIK_GUN=7 disk-araci onizle .
+
 Zamanlama ve arayüzler taslaktır.
 EOF
 }
