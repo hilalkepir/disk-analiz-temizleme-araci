@@ -45,19 +45,27 @@ cli_calistir() {
         zamanlama-kaldir)
             if [[ $# -ne 1 ]]; then
                 printf 'zamanlama-kaldir ek parametre almaz.\n' >&2
+                log_yaz "HATA" "zamanlama-kaldir komutuna fazla parametre verildi."
                 return 2
             fi
             zamanlamayi_kaldir
             return
             ;;
         rapor|en-buyuk|yinelenenler|onizle|temizle|zamanla)
-            if [[ $# -ne 2 || ! -d "$dizin" ]]; then
+            if [[ $# -ne 2 ]]; then
                 printf 'Kullanım: disk-araci %s <geçerli-dizin>\n' "$komut" >&2
+                log_yaz "HATA" "Hatalı parametre sayısı. Komut: $komut"
+                return 2
+            fi
+            if [[ ! -d "$dizin" ]]; then
+                echo "Geçersiz dizin: $dizin" >&2
+                log_yaz "HATA" "Geçersiz dizin: $(path "$dizin") | Komut: $komut"
                 return 2
             fi
             ;;
         *)
             printf 'Geçersiz veya eksik komut: %s\n' "$komut" >&2
+            log_yaz "HATA" "Geçersiz veya eksik komut: $(path "$komut")"
             yardim_goster >&2
             return 2
             ;;

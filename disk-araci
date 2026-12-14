@@ -25,6 +25,7 @@ case "${1:---yardim}" in
     --tui|--gui)
         if [[ $# -ne 1 ]]; then
             printf '%s kipi ek parametre almaz.\n' "$1" >&2
+            log_yaz "HATA" "$1 kipine fazla parametre verildi."
             exit 2
         fi
         if [[ $1 == --tui ]]; then
