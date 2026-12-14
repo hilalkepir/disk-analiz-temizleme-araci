@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 
 taslak_islev() {
     printf 'Henüz uygulanmadı: %s\n' "$1" >&2

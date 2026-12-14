@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 
 script_path=$(readlink -f -- "${BASH_SOURCE[0]}") || {
     printf 'Programın dosya yolu bulunamadı.\n' >&2
