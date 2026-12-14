@@ -6,6 +6,7 @@ Disk Analizi ve Temizleme Aracı
 
 Kullanım:
   disk-araci [--cli] <komut> <dizin>
+  disk-araci [--cli] zamanla [gunluk|haftalik|aylik] <dizin>
   disk-araci [--cli] zamanlama-kaldir
   disk-araci --tui | --gui | --help
 
@@ -15,15 +16,23 @@ Komutlar:
   yinelenenler       Aynı içerikli dosyaları ve tahmini alan kazancını göster
   onizle             Temizlik adaylarını göster (silmez)
   temizle            Adayları göster, onay alıp sil
-  zamanla            Cron ile rapor zamanlama
-  zamanlama-kaldir   Rapor zamanlamasını kaldırma
+  kapsamli-rapor     Kapsamlı disk analiz raporu oluştur
+  zamanla            Cron ile otomatik rapor oluşturmayı zamanla
+  zamanlama-kaldir   Rapor zamanlamasını kaldır
 
 Ortam değişkeni:
   TEMIZLIK_GUN   Önizleme ve temizlik için en az kaç tam gün geçmiş olmalı?
                  Başında sıfır olmayan pozitif tam sayı. Boşsa veya ayarlanmamışsa 30.
   Örnek: TEMIZLIK_GUN=7 disk-araci onizle .
 
-Zamanlama ve arayüzler taslaktır.
+Zamanlama:
+  gunluk       Her gün saat 09.00
+  haftalik     Her pazar saat 09.00 (varsayılan)
+  aylik        Her ayın ilk günü saat 09.00
+
+Rapor dizini:
+  ~/.local/state/disk-araci/raporlar/
+
 EOF
 }
 
@@ -44,6 +53,7 @@ terminal_onayi() {
 cli_calistir() {
     local komut=${1:-}
     local dizin=${2:-}
+    local siklik="haftalik"
 
     case "$komut" in
         --help|--yardim|-h) yardim_goster; return ;;
@@ -56,7 +66,23 @@ cli_calistir() {
             zamanlamayi_kaldir
             return
             ;;
-        rapor|en-buyuk|yinelenenler|onizle|temizle|zamanla)
+        zamanla)
+            if [[ $# -eq 3 ]]; then
+                siklik=$2
+                dizin=$3
+            elif [[ $# -ne 2 ]]; then
+                echo "Kullanım: disk-araci zamanla [gunluk|haftalik|aylik] <dizin>" >&2
+                log_yaz "HATA" "Zamanlama için hatalı parametre sayısı."
+                return 2
+            fi
+
+            if [[ ! -d "$dizin" ]]; then
+                echo "Geçersiz dizin: $dizin" >&2
+                log_yaz "HATA" "Geçersiz zamanlama dizini: $(path "$dizin")"
+                return 2
+            fi
+            ;;
+        rapor|en-buyuk|yinelenenler|onizle|temizle|kapsamli-rapor)
             if [[ $# -ne 2 ]]; then
                 printf 'Kullanım: disk-araci %s <geçerli-dizin>\n' "$komut" >&2
                 log_yaz "HATA" "Hatalı parametre sayısı. Komut: $komut"
@@ -82,6 +108,7 @@ cli_calistir() {
         yinelenenler) yinelenenleri_bul "$dizin" ;;
         onizle) temizlik_onizle "$dizin" ;;
         temizle) temizle "$dizin" terminal_onayi ;;
-        zamanla) raporu_zamanla "$dizin" ;;
+        kapsamli-rapor) kapsamli_rapor "$dizin" ;;
+        zamanla) raporu_zamanla "$dizin" "$siklik" ;;
     esac
 }
