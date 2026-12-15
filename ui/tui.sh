@@ -25,6 +25,26 @@ tui_sonuc_goster() {
     tui_pencere "$baslik" --scrolltext --textbox "$sonuc_dosyasi" 20 76
 }
 
+# kapsamli_rapor dosya yolunu normal çıktıya, hata ayrıntılarını hata çıktısına yazar.
+tui_kapsamli_rapor_goster() {
+    local baslik='Kapsamlı rapor'
+    local hata_dosyasi="$tui_gecici_dizin/sonuc"
+    local cikti rapor_dosyasi
+
+    if ! cikti=$(kapsamli_rapor "$1" 2> "$hata_dosyasi"); then
+        baslik+=' | Hata'
+    fi
+
+    # Yazılmış bir rapor varsa eksik bölümleri olsa bile içeriğini aç.
+    rapor_dosyasi=${cikti#'Rapor dosyası: '}
+    if [[ $rapor_dosyasi != "$cikti" && -f $rapor_dosyasi && -r $rapor_dosyasi ]]; then
+        tui_pencere "$baslik" --scrolltext --textbox "$rapor_dosyasi" 20 76
+    else
+        printf '\nRapor dosyası açılamadı.\n' >> "$hata_dosyasi" || return 1
+        tui_pencere 'Kapsamlı rapor | Hata' --scrolltext --textbox "$hata_dosyasi" 20 76
+    fi
+}
+
 # lib/disk.sh içindeki temizle işlevi aday listesini $1 olarak gönderir.
 # Dönüş kodları 0 onay, 1 iptal ve 2 listenin dosyaya yazılamaması anlamına gelir.
 tui_temizlik_onayi() {
@@ -97,7 +117,7 @@ tui_calistir() (
             onizle) tui_sonuc_goster 'Temizlik önizlemesi' temizlik_onizle "$dizin" ;;
             # temizle, taradığı adayları silmeden önce tui_temizlik_onayi işlevine verir.
             temizle) tui_sonuc_goster 'Temizlik sonucu' temizle "$dizin" tui_temizlik_onayi ;;
-            kapsamli-rapor) tui_sonuc_goster 'Kapsamlı rapor' kapsamli_rapor "$dizin" ;;
+            kapsamli-rapor) tui_kapsamli_rapor_goster "$dizin" ;;
             zamanla)
                 # Seçilen sıklık kodu hedef dizinle birlikte raporu_zamanla işlevine gider.
                 siklik=$(tui_pencere 'Rapor zamanla' --output-fd 4 --default-item haftalik \
