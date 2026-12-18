@@ -9,10 +9,6 @@ du_filtresi=()
 # ==================================================
 # ORTAK YARDIMCI FONKSİYONLAR
 # ==================================================
-taslak_islev() {
-    printf 'Henüz uygulanmadı: %s\n' "$1" >&2
-    return 1
-}
 
 # Verilen komutların hepsi sistemde var mı? İlk eksik komutta hata verir.
 gerekli_komutlari_denetle() {
