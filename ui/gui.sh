@@ -106,6 +106,41 @@ gui_kapsamli_rapor_goster() (
 )
 
 # ==================================================
+# RAPOR ZAMANLAMA
+# ==================================================
+gui_rapor_zamanla() {
+    local dizin=$1 siklik
+
+    # Gizli ikinci sütun, raporu_zamanla işlevinin beklediği sıklık kodunu verir.
+    siklik=$(zenity --list --radiolist \
+        --title="Rapor zamanlama — $dizin" \
+        --text='Bu araca ait mevcut rapor görevi varsa yeni ayarlarla değiştirilecek.' \
+        --column='Seçim' --column='Kod' --column='Raporlama sıklığı' \
+        --hide-column=2 --print-column=2 \
+        --width=550 --height=350 \
+        --ok-label='Zamanla' --cancel-label='İptal' \
+        FALSE gunluk 'Her gün saat 09.00' \
+        TRUE haftalik 'Her pazar saat 09.00' \
+        FALSE aylik 'Her ayın ilk günü saat 09.00') || return 1
+
+    [[ -n "$siklik" ]] || return 1
+    gui_sonuc_goster 'Rapor zamanlama' raporu_zamanla "$dizin" "$siklik"
+}
+
+# ==================================================
+# RAPOR ZAMANLAMASINI KALDIRMA
+# ==================================================
+gui_zamanlama_kaldir() {
+    # Kullanıcının tüm dizinleri için tek bir rapor görevi vardır.
+    if zenity --question --title='Zamanlamayı kaldır' \
+        --text='Bu araca ait otomatik raporlama görevi kaldırılsın mı?' \
+        --ok-label='Kaldır' --cancel-label='İptal' \
+        --default-cancel --width=400; then
+        gui_sonuc_goster 'Zamanlamayı kaldır' zamanlamayi_kaldir
+    fi
+}
+
+# ==================================================
 # GRAFİK ARAYÜZ
 # ==================================================
 gui_calistir() (
@@ -126,6 +161,8 @@ gui_calistir() (
         en-buyuk 'En büyük dosya ve dizinler' \
         yinelenenler 'Yinelenen dosyalar' \
         kapsamli-rapor 'Kapsamlı rapor oluştur' \
+        zamanla 'Rapor zamanla' \
+        zamanlama-kaldir 'Rapor zamanlamasını kaldır' \
         onizle 'Temizlik önizlemesi' \
         temizle 'Onayla ve temizle'); do
 
@@ -139,6 +176,8 @@ gui_calistir() (
             en-buyuk) gui_sonuc_goster 'En büyük dosya ve dizinler' en_buyukleri_listele "$dizin" ;;
             yinelenenler) gui_sonuc_goster 'Yinelenen dosyalar' yinelenenleri_bul "$dizin" ;;
             kapsamli-rapor) gui_kapsamli_rapor_goster "$dizin" ;;
+            zamanla) gui_rapor_zamanla "$dizin" ;;
+            zamanlama-kaldir) gui_zamanlama_kaldir ;;
             onizle) gui_sonuc_goster 'Temizlik önizlemesi' temizlik_onizle "$dizin" ;;
             temizle) gui_sonuc_goster 'Temizlik sonucu' temizle "$dizin" gui_temizlik_onayi ;;
         esac
