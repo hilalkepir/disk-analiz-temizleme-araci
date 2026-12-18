@@ -51,6 +51,24 @@ gui_temizlik_onayi() (
 
 
 # ==================================================
+# YÜKLEME EKRANI
+# ==================================================
+gui_bekleyerek_calistir() {
+    local mesaj=$1
+    shift
+
+    # FD 5 analiz çıktısını çağırana iletir. İşlem bitince boru kapanır
+    # ve Zenity standart girişin sonuna ulaştığında pencereyi kapatır.
+    {
+        "$@" >&5
+    } | zenity --progress --title='Disk Analizi' --text="$mesaj" \
+        --pulsate --auto-close --no-cancel --width=400 > /dev/null
+
+    # İlk komutun (analizin) çıkış kodunu döndür.
+    return "${PIPESTATUS[0]}"
+} 5>&1
+
+# ==================================================
 # İŞLEM SONUÇLARI
 # ==================================================
 gui_sonuc_goster() (
@@ -63,6 +81,13 @@ gui_sonuc_goster() (
         return 1
     }
     trap 'rm -f -- "$sonuc"' EXIT
+
+    # Uzun taramalarda mevcut işlev ve argümanlarının başına yükleme işlevini ekle.
+    case "$1" in
+        en_buyukleri_listele|yinelenenleri_bul|temizlik_onizle)
+            set -- gui_bekleyerek_calistir "$baslik hazırlanıyor..." "$@"
+            ;;
+    esac
 
     # Başlıktan sonra gelen işlevi tüm argümanlarıyla çalıştır.
     if ! "$@" > "$sonuc" 2>&1; then
@@ -88,7 +113,8 @@ gui_kapsamli_rapor_goster() (
     trap 'rm -f -- "$hata_dosyasi"' EXIT
 
     # Dosya yolunu hata mesajlarından ayrı al.
-    if ! cikti=$(kapsamli_rapor "$1" 2> "$hata_dosyasi"); then
+    if ! cikti=$(gui_bekleyerek_calistir 'Kapsamlı rapor hazırlanıyor...' \
+        kapsamli_rapor "$1" 2> "$hata_dosyasi"); then
         baslik+=' | Hata'
     fi
 
