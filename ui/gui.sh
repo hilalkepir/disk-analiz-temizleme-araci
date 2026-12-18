@@ -1,5 +1,25 @@
 #!/bin/bash
 # ==================================================
+# DİZİN SEÇİMİ
+# ==================================================
+gui_dizin_sec() {
+    local mevcut_dizin=$1 yeni_dizin
+
+    # Sondaki / işaretiyle seçiciyi mevcut klasörün içinde aç.
+    yeni_dizin=$(zenity --file-selection --directory \
+        --title='Analiz edilecek klasörü seç' \
+        --filename="${mevcut_dizin%/}/") || return 1
+
+    # Yalnızca okunabilen ve içine girilebilen dizinleri kabul et.
+    if [[ ! -d "$yeni_dizin" || ! -r "$yeni_dizin" || ! -x "$yeni_dizin" ]]; then
+        zenity --error --title='Dizin hatası' --text='Seçilen dizine erişilemiyor.'
+        return 1
+    fi
+
+    printf '%s\n' "$yeni_dizin"
+}
+
+# ==================================================
 # TEMİZLİK ONAYI
 # ==================================================
 gui_temizlik_onayi() (
@@ -54,31 +74,71 @@ gui_sonuc_goster() (
 )
 
 # ==================================================
+# KAPSAMLI RAPOR
+# ==================================================
+gui_kapsamli_rapor_goster() (
+    local baslik='Kapsamlı rapor'
+    local cikti rapor_dosyasi hata_dosyasi
+
+    # Rapor kalıcıdır. Pencere kapanınca yalnızca geçici hata kaydını sil.
+    hata_dosyasi=$(mktemp) || {
+        zenity --error --text='Geçici hata dosyası oluşturulamadı.'
+        return 1
+    }
+    trap 'rm -f -- "$hata_dosyasi"' EXIT
+
+    # Dosya yolunu hata mesajlarından ayrı al.
+    if ! cikti=$(kapsamli_rapor "$1" 2> "$hata_dosyasi"); then
+        baslik+=' | Hata'
+    fi
+
+    # Bazı bölümler eksik olsa bile oluşturulmuş raporu göster.
+    rapor_dosyasi=${cikti#'Rapor dosyası: '}
+    if [[ "$rapor_dosyasi" != "$cikti" && -f "$rapor_dosyasi" && -r "$rapor_dosyasi" ]]; then
+        zenity --text-info --title="$baslik" --filename="$rapor_dosyasi" \
+            --width=900 --height=600
+    else
+        printf '\nRapor dosyası açılamadı.\n' >> "$hata_dosyasi"
+        zenity --text-info --title='Kapsamlı rapor | Hata' --filename="$hata_dosyasi" \
+            --width=600 --height=400
+        return 1
+    fi
+)
+
+# ==================================================
 # GRAFİK ARAYÜZ
 # ==================================================
 gui_calistir() (
     local dizin secim
+    local yeni_dizin
 
     gerekli_komutlari_denetle zenity mktemp || return 1
 
-    dizin=$(zenity --file-selection --directory \
-        --title='Analiz edilecek klasörü seç') || return 0
+    dizin=$(gui_dizin_sec "$PWD") || return 0
 
     # Sonuç penceresi kapandığında aynı dizinle menüye dön.
     while secim=$(zenity --list --title="Disk Analizi — $dizin" \
         --column='Kod' --column='İşlem' \
         --hide-column=1 --print-column=1 \
         --width=500 --height=350 --cancel-label='Çıkış' \
+        dizin 'Dizin değiştir' \
         rapor 'Disk ve inode kullanımı' \
         en-buyuk 'En büyük dosya ve dizinler' \
         yinelenenler 'Yinelenen dosyalar' \
+        kapsamli-rapor 'Kapsamlı rapor oluştur' \
         onizle 'Temizlik önizlemesi' \
         temizle 'Onayla ve temizle'); do
 
         case "$secim" in
+            dizin)
+                # İptal veya hata durumunda önceki hedefi koru.
+                yeni_dizin=$(gui_dizin_sec "$dizin") || continue
+                dizin=$yeni_dizin
+                ;;
             rapor) gui_sonuc_goster 'Disk ve inode kullanımı' disk_raporu "$dizin" ;;
             en-buyuk) gui_sonuc_goster 'En büyük dosya ve dizinler' en_buyukleri_listele "$dizin" ;;
             yinelenenler) gui_sonuc_goster 'Yinelenen dosyalar' yinelenenleri_bul "$dizin" ;;
+            kapsamli-rapor) gui_kapsamli_rapor_goster "$dizin" ;;
             onizle) gui_sonuc_goster 'Temizlik önizlemesi' temizlik_onizle "$dizin" ;;
             temizle) gui_sonuc_goster 'Temizlik sonucu' temizle "$dizin" gui_temizlik_onayi ;;
         esac
