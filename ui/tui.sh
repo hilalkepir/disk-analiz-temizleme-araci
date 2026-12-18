@@ -8,7 +8,7 @@ tui_pencere() {
 
     # Girdi, çıktı ve hata akışlarını /dev/tty'ye bağlı FD 3'e yönlendir.
     # Böylece işlem çıktısı dosyaya yazılırken bile pencere terminalde görünür.
-    whiptail --title "$baslik" "$@" <&3 >&3 2>&3
+    NEWT_COLORS="${NEWT_COLORS:-} root=,black" whiptail --title "$baslik" "$@" <&3 >&3 2>&3
 }
 
 # Bir disk işlevini çalıştırır ve çıktısını kaydırılabilir pencerede gösterir.
