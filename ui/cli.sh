@@ -16,7 +16,7 @@ Kullanım:
 Komutlar:
   rapor              Disk ve inode doluluğu
   en-buyuk           En büyük dosya ve dizinler
-  yinelenenler       Aynı içerikli dosyaları ve tahmini alan kazancını göster
+  yinelenenler       Aynı içerikli dosyaları göster
   onizle             Temizlik adaylarını göster (silmez)
   temizle            Adayları göster, onay alıp sil
   kapsamli-rapor     Kapsamlı disk analiz raporu oluştur

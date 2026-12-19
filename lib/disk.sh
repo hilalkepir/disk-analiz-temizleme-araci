@@ -197,26 +197,22 @@ icerikleri_karsilastir() {
             printf '    '
             path "${dosyalar[$indeks]}"
 
-            if (( indeks != ilk_indeks && sert_link_sayilari[indeks] == 1 )); then
-                kazanilabilir=$((kazanilabilir + diskte_kplnan_alan[indeks]))
-            fi
         done
     done
 }
 
 boyut_adaylarini_grupla() {
-    local kimlik boyut dosya indeks blok blok_birimi sert_link
+    local kimlik boyut dosya indeks _blok _blok_birimi sert_link
     local grup_sayisi=0
     local kopya_sayisi=0
-    local kazanilabilir=0
 
-    local -a dosyalar=() diskte_kplnan_alan=() sert_link_sayilari=() indeksler=()
+    local -a dosyalar=() sert_link_sayilari=() indeksler=()
     local -A gorulen=() uyeler=() adetler=() # -A key-value dizisi
 
     while IFS= read -r -d '' kimlik &&
           IFS= read -r -d '' boyut &&
-          IFS= read -r -d '' blok &&
-          IFS= read -r -d '' blok_birimi &&
+          IFS= read -r -d '' _blok &&
+          IFS= read -r -d '' _blok_birimi &&
           IFS= read -r -d '' sert_link &&
           IFS= read -r -d '' dosya; do
         # Aynı cihaz ve inode numarasına sahip sert bağlantıları bir kez say.
@@ -228,7 +224,6 @@ boyut_adaylarini_grupla() {
 
         indeks=${#dosyalar[@]}
         dosyalar+=("$dosya")
-        diskte_kplnan_alan+=("$((blok * blok_birimi))")
         sert_link_sayilari+=("$sert_link")
         # boyutlara gore gruplama yap, boyutlar key, indeksler value
         uyeler[$boyut]+=" $indeks"
@@ -254,10 +249,6 @@ boyut_adaylarini_grupla() {
     printf '\n----------------------------------------\n'
     printf 'Yinelenen grup sayısı      : %d\n' "$grup_sayisi"
     printf 'Fazladan kopya sayısı      : %d\n' "$kopya_sayisi"
-    local okunabilir_alan
-    okunabilir_alan=$(birim_cevir --format='%.2f' --round=nearest "$kazanilabilir" |
-        sed -E 's/([0-9])([A-Z]+)$/\1 \2/') || return 1
-    printf 'Tahmini kazanılabilir alan : %s (%s bayt)\n' "$okunabilir_alan" "$kazanilabilir"
 }
 
 yinelenenleri_bul() (
@@ -332,16 +323,16 @@ temizlik_adaylarini_bul() {
 # temizlik_adaylarini_bul çıktısını okuyup önizleme metnini yazar. Hiçbir şey silmez.
 temizlik_adaylarini_listele() {
     # Kimlik alanları kayıt biçimi için okunur; önizlemede kullanılmaz.
-    local tip boyut blok sert_link mtime _cihaz _inode yol
-    local simdi yas gosterim okunabilir ek satir okunabilir_alan
-    local dosya_sayisi=0 dizin_sayisi=0 kazanilabilir=0
+    local tip boyut _blok sert_link mtime _cihaz _inode yol
+    local simdi yas gosterim okunabilir ek satir
+    local dosya_sayisi=0 dizin_sayisi=0
     local -a dosya_satirlari=() dizin_satirlari=()
 
     printf -v simdi '%(%s)T' -1 # şu anki zaman (epoch), date çağırmadan
 
     while IFS= read -r -d '' tip &&
           IFS= read -r -d '' boyut &&
-          IFS= read -r -d '' blok &&
+          IFS= read -r -d '' _blok &&
           IFS= read -r -d '' sert_link &&
           IFS= read -r -d '' mtime &&
           IFS= read -r -d '' _cihaz &&
@@ -360,12 +351,8 @@ temizlik_adaylarini_listele() {
         dosya_sayisi=$((dosya_sayisi + 1))
         okunabilir=$(birim_cevir "$boyut") || return 1
         ek=''
-        # Link sayısı 1 ise bu ad içeriğin tek adıdır, silinince alan boşalır.
-        # Fazlaysa içerik diğer adlarla durur, alan toplamına katılmaz.
         if (( sert_link > 1 )); then
-            ek='  [sert link: alan boşalmaz]'
-        else
-            kazanilabilir=$((kazanilabilir + blok * 512))
+            ek='  [sert link]'
         fi
         printf -v satir '%10s  %s  (%d gün)%s' "$okunabilir" "$gosterim" "$yas" "$ek"
         dosya_satirlari+=("$satir")
@@ -390,12 +377,9 @@ temizlik_adaylarini_listele() {
         printf '  Yok.\n'
     fi
 
-    okunabilir_alan=$(birim_cevir --format='%.2f' --round=nearest "$kazanilabilir" |
-        sed -E 's/([0-9])([A-Z]+)$/\1 \2/') || return 1
     printf '\n----------------------------------------\n'
     printf 'Geçici dosya sayısı        : %d\n' "$dosya_sayisi"
     printf 'Boş dizin sayısı           : %d\n' "$dizin_sayisi"
-    printf 'Tahmini kazanılabilir alan : %s (%s bayt)\n' "$okunabilir_alan" "$kazanilabilir"
 }
 
 temizlik_onizle() (
@@ -431,8 +415,8 @@ temizlik_onizle() (
 # Onay fonksiyonunun dönüşü: 0 evet, 1 hayır, 2 soru sorulamadı.
 temizle() (
     set -o pipefail
-    local onay=$2 liste durum tur i blok sert_link yol ust_dizin gosterim okunabilir_alan
-    local silinen_dosya=0 silinen_dizin=0 hatali=0 bosalan=0
+    local onay=$2 liste durum tur i yol ust_dizin gosterim
+    local silinen_dosya=0 silinen_dizin=0 hatali=0
     local -a kayitlar=()
 
     # Onay fonksiyonu yoksa asla silme yapma.
@@ -491,8 +475,6 @@ temizle() (
     for tur in f d; do
         for (( i = 0; i < ${#kayitlar[@]}; i += 8 )); do
             [[ ${kayitlar[i]} == "$tur" ]] || continue
-            blok=${kayitlar[i + 2]}
-            sert_link=${kayitlar[i + 3]}
             yol=${kayitlar[i + 7]}
             gosterim=$(path "$yol") || return 1
 
@@ -512,10 +494,6 @@ temizle() (
                     printf 'Silindi: %s\n' "$gosterim"
                     log_yaz "BILGI" "Dosya silindi: $gosterim" || return 1
                     silinen_dosya=$((silinen_dosya + 1))
-                    # Link sayısı 1 değilse içerik başka adla durur, alan boşalmaz.
-                    if (( sert_link == 1 )); then
-                        bosalan=$((bosalan + blok * 512))
-                    fi
                 else
                     echo "Dosya silinemedi: $gosterim" >&2
                     log_yaz "HATA" "Dosya silinemedi: $gosterim" || return 1
@@ -534,19 +512,16 @@ temizle() (
         done
     done
 
-    okunabilir_alan=$(birim_cevir --format='%.2f' --round=nearest "$bosalan" |
-        sed -E 's/([0-9])([A-Z]+)$/\1 \2/') || return 1
     printf '\n----------------------------------------\n'
     printf 'Silinen dosya sayısı       : %d\n' "$silinen_dosya"
     printf 'Silinen dizin sayısı       : %d\n' "$silinen_dizin"
     printf 'Silinemeyen                : %d\n' "$hatali"
-    printf 'Tahmini boşalan alan       : %s (%s bayt)\n' "$okunabilir_alan" "$bosalan"
 
     local seviye="BILGI"
     if (( hatali > 0 )); then
         seviye="HATA"
     fi
-    log_yaz "$seviye" "Temizlik tamamlandı. Hedef: $1 | Dosya: $silinen_dosya | Dizin: $silinen_dizin | Hata: $hatali | Alan: $okunabilir_alan" || return 1
+    log_yaz "$seviye" "Temizlik tamamlandı. Hedef: $1 | Dosya: $silinen_dosya | Dizin: $silinen_dizin | Hata: $hatali" || return 1
 
     (( hatali == 0 )) # silinemeyen varsa çıkış kodu 1
 )
