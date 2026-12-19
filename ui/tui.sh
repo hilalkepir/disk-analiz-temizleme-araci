@@ -21,11 +21,39 @@ tui_pencere() {
     esac
 }
 
+# Analiz çıktısını FD 5 ile korurken gauge girdisini ayrı taşır.
+# Toplam iş miktarı bilinmediğinden yüzde tahmini yapılmaz.
+tui_bekleyerek_calistir() {
+    local mesaj=$1
+    shift
+    {
+        printf '0\n'
+        "$@" >&5
+        durum=$?
+        printf '100\n'
+        exit "$durum"
+    } | NEWT_COLORS="${NEWT_COLORS:-} root=,black" \
+        whiptail --title 'Disk Analizi' \
+        --gauge "$mesaj\nİşlem sürüyor; yüzde ilerlemesi ölçülmüyor." 9 70 0 >&3 2>&3
+    local -a durumlar=("${PIPESTATUS[@]}")
+    if (( durumlar[1] != 0 )); then
+        log_yaz HATA "TUI bekleme penceresi başarısız. Kod: ${durumlar[1]}"
+        return 2
+    fi
+    return "${durumlar[0]}"
+} 5>&1
+
 # Bir disk işlevini çalıştırır ve çıktısını kaydırılabilir pencerede gösterir.
 tui_sonuc_goster() {
     local baslik=$1 islem_durumu pencere_durumu
     local sonuc_dosyasi="$tui_gecici_dizin/sonuc"
     shift
+
+    case "$1" in
+        disk_raporu|en_buyukleri_listele|yinelenenleri_bul|temizlik_onizle)
+            set -- tui_bekleyerek_calistir "$baslik hazırlanıyor..." "$@"
+            ;;
+    esac
 
     # "$@" işlev adını ve argümanlarını sırayla taşır.
     # > normal çıktıyı dosyaya yazar, 2>&1 hata çıktısını da aynı dosyaya yönlendirir.
@@ -46,7 +74,8 @@ tui_kapsamli_rapor_goster() {
     local hata_dosyasi="$tui_gecici_dizin/sonuc"
     local cikti rapor_dosyasi islem_durumu pencere_durumu
 
-    cikti=$(kapsamli_rapor "$1" 2> "$hata_dosyasi")
+    cikti=$(tui_bekleyerek_calistir 'Kapsamlı rapor hazırlanıyor...' \
+        kapsamli_rapor "$1" 2> "$hata_dosyasi")
     islem_durumu=$?
     if (( islem_durumu != 0 )); then
         baslik+=' | Hata'
