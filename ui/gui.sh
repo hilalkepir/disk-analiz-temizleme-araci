@@ -1,4 +1,29 @@
 #!/bin/bash
+# GUI içinde 0 başarı, 1 iptal, 2 teknik hata anlamına gelir.
+gui_hata() {
+    log_yaz HATA "GUI: $1" || printf 'GUI hatası log dosyasına yazılamadı.\n' >&2
+    printf 'GUI: %s\n' "$1" >&2
+}
+
+gui_zenity() (
+    local baglam=$1 hata_dosyasi durum hata
+    shift
+    hata_dosyasi=$(mktemp) || {
+        gui_hata "$baglam: Geçici hata dosyası oluşturulamadı."
+        return 2
+    }
+    trap 'rm -f -- "$hata_dosyasi"' EXIT
+    zenity "$@" 2>"$hata_dosyasi"
+    durum=$?
+    case $durum in
+        0) return 0 ;;
+        1) [[ -s "$hata_dosyasi" ]] || return 1 ;;
+    esac
+    hata=$(<"$hata_dosyasi")
+    gui_hata "$baglam | Kod: $durum | $hata"
+    return 2
+)
+
 # ==================================================
 # DİZİN SEÇİMİ
 # ==================================================
@@ -6,14 +31,15 @@ gui_dizin_sec() {
     local mevcut_dizin=$1 yeni_dizin
 
     # Sondaki / işaretiyle seçiciyi mevcut klasörün içinde aç.
-    yeni_dizin=$(zenity --file-selection --directory \
+    yeni_dizin=$(gui_zenity 'Dizin seçimi' --file-selection --directory \
         --title='Analiz edilecek klasörü seç' \
-        --filename="${mevcut_dizin%/}/") || return 1
+        --filename="${mevcut_dizin%/}/") || return $?
 
     # Yalnızca okunabilen ve içine girilebilen dizinleri kabul et.
     if [[ ! -d "$yeni_dizin" || ! -r "$yeni_dizin" || ! -x "$yeni_dizin" ]]; then
-        zenity --error --title='Dizin hatası' --text='Seçilen dizine erişilemiyor.'
-        return 1
+        gui_hata "Seçilen dizine erişilemiyor: $yeni_dizin"
+        gui_zenity 'Dizin hatası' --error --title='Dizin hatası' --text='Seçilen dizine erişilemiyor.'
+        return 2
     fi
 
     printf '%s\n' "$yeni_dizin"
@@ -27,12 +53,12 @@ gui_temizlik_onayi() (
     local dosya
     local durum
 
-    dosya=$(mktemp) || return 2
+    dosya=$(mktemp) || { gui_hata 'Onay dosyası oluşturulamadı.'; return 2; }
     trap 'rm -f -- "$dosya"' EXIT
 
-    printf '%s\n' "$liste" > "$dosya" || return 2
+    printf '%s\n' "$liste" > "$dosya" || { gui_hata 'Onay dosyası yazılamadı.'; return 2; }
 
-    zenity --text-info \
+    gui_zenity 'Temizlik onayı' --text-info \
         --title='Temizlik Onayı' \
         --filename="$dosya" \
         --width=800 --height=500 \
@@ -61,24 +87,28 @@ gui_bekleyerek_calistir() {
     # ve Zenity standart girişin sonuna ulaştığında pencereyi kapatır.
     {
         "$@" >&5
-    } | zenity --progress --title='Disk Analizi' --text="$mesaj" \
+    } | gui_zenity 'Yükleme ekranı' --progress --title='Disk Analizi' --text="$mesaj" \
         --pulsate --auto-close --no-cancel --width=400 > /dev/null
 
-    # İlk komutun (analizin) çıkış kodunu döndür.
-    return "${PIPESTATUS[0]}"
+    local -a durumlar=("${PIPESTATUS[@]}")
+    if (( durumlar[1] != 0 )); then
+        gui_hata "Yükleme ekranı başarısız. Analiz kodu: ${durumlar[0]}"
+        return 2
+    fi
+    return "${durumlar[0]}"
 } 5>&1
 
 # ==================================================
 # İŞLEM SONUÇLARI
 # ==================================================
 gui_sonuc_goster() (
-    local baslik=$1 sonuc
+    local baslik=$1 sonuc islem_durumu pencere_durumu
     shift
 
     # Her işlem kendi geçici dosyasını sonuç penceresi kapanınca siler.
     sonuc=$(mktemp) || {
-        zenity --error --text='Geçici sonuç dosyası oluşturulamadı.'
-        return 1
+        gui_hata 'Geçici sonuç dosyası oluşturulamadı.'
+        return 2
     }
     trap 'rm -f -- "$sonuc"' EXIT
 
@@ -90,12 +120,18 @@ gui_sonuc_goster() (
     esac
 
     # Başlıktan sonra gelen işlevi tüm argümanlarıyla çalıştır.
-    if ! "$@" > "$sonuc" 2>&1; then
+    "$@" > "$sonuc" 2>&1
+    islem_durumu=$?
+    if (( islem_durumu != 0 )); then
         baslik+=' | Hata'
+        gui_hata "İşlem başarısız: $1 | Kod: $islem_durumu"
     fi
 
-    zenity --text-info --title="$baslik" --filename="$sonuc" \
+    gui_zenity 'Sonuç gösterimi' --text-info --title="$baslik" --filename="$sonuc" \
         --width=800 --height=500
+    pencere_durumu=$?
+    (( pencere_durumu == 2 )) && return 2
+    return "$islem_durumu"
 )
 
 # ==================================================
@@ -103,29 +139,36 @@ gui_sonuc_goster() (
 # ==================================================
 gui_kapsamli_rapor_goster() (
     local baslik='Kapsamlı rapor'
-    local cikti rapor_dosyasi hata_dosyasi
+    local cikti rapor_dosyasi hata_dosyasi islem_durumu pencere_durumu
 
     # Rapor kalıcıdır. Pencere kapanınca yalnızca geçici hata kaydını sil.
     hata_dosyasi=$(mktemp) || {
-        zenity --error --text='Geçici hata dosyası oluşturulamadı.'
-        return 1
+        gui_hata 'Geçici hata dosyası oluşturulamadı.'
+        return 2
     }
     trap 'rm -f -- "$hata_dosyasi"' EXIT
 
     # Dosya yolunu hata mesajlarından ayrı al.
-    if ! cikti=$(gui_bekleyerek_calistir 'Kapsamlı rapor hazırlanıyor...' \
-        kapsamli_rapor "$1" 2> "$hata_dosyasi"); then
+    cikti=$(gui_bekleyerek_calistir 'Kapsamlı rapor hazırlanıyor...' \
+        kapsamli_rapor "$1" 2> "$hata_dosyasi")
+    islem_durumu=$?
+    if (( islem_durumu != 0 )); then
         baslik+=' | Hata'
+        gui_hata "Kapsamlı rapor başarısız. Kod: $islem_durumu"
     fi
 
     # Bazı bölümler eksik olsa bile oluşturulmuş raporu göster.
     rapor_dosyasi=${cikti#'Rapor dosyası: '}
     if [[ "$rapor_dosyasi" != "$cikti" && -f "$rapor_dosyasi" && -r "$rapor_dosyasi" ]]; then
-        zenity --text-info --title="$baslik" --filename="$rapor_dosyasi" \
+        gui_zenity 'Kapsamlı rapor gösterimi' --text-info --title="$baslik" --filename="$rapor_dosyasi" \
             --width=900 --height=600
+        pencere_durumu=$?
+        (( pencere_durumu == 2 )) && return 2
+        return "$islem_durumu"
     else
         printf '\nRapor dosyası açılamadı.\n' >> "$hata_dosyasi"
-        zenity --text-info --title='Kapsamlı rapor | Hata' --filename="$hata_dosyasi" \
+        gui_hata 'Rapor dosyası açılamadı.'
+        gui_zenity 'Rapor hatası' --text-info --title='Kapsamlı rapor | Hata' --filename="$hata_dosyasi" \
             --width=600 --height=400
         return 1
     fi
@@ -138,7 +181,7 @@ gui_rapor_zamanla() {
     local dizin=$1 siklik
 
     # Gizli ikinci sütun, raporu_zamanla işlevinin beklediği sıklık kodunu verir.
-    siklik=$(zenity --list --radiolist \
+    siklik=$(gui_zenity 'Rapor zamanlama' --list --radiolist \
         --title="Rapor zamanlama — $dizin" \
         --text='Bu araca ait mevcut rapor görevi varsa yeni ayarlarla değiştirilecek.' \
         --column='Seçim' --column='Kod' --column='Raporlama sıklığı' \
@@ -147,7 +190,7 @@ gui_rapor_zamanla() {
         --ok-label='Zamanla' --cancel-label='İptal' \
         FALSE gunluk 'Her gün saat 09.00' \
         TRUE haftalik 'Her pazar saat 09.00' \
-        FALSE aylik 'Her ayın ilk günü saat 09.00') || return 1
+        FALSE aylik 'Her ayın ilk günü saat 09.00') || return $?
 
     [[ -n "$siklik" ]] || return 1
     gui_sonuc_goster 'Rapor zamanlama' raporu_zamanla "$dizin" "$siklik"
@@ -158,11 +201,16 @@ gui_rapor_zamanla() {
 # ==================================================
 gui_zamanlama_kaldir() {
     # Kullanıcının tüm dizinleri için tek bir rapor görevi vardır.
-    if zenity --question --title='Zamanlamayı kaldır' \
+    local durum
+    gui_zenity 'Zamanlamayı kaldırma onayı' --question --title='Zamanlamayı kaldır' \
         --text='Bu araca ait otomatik raporlama görevi kaldırılsın mı?' \
         --ok-label='Kaldır' --cancel-label='İptal' \
-        --default-cancel --width=400; then
+        --default-cancel --width=400
+    durum=$?
+    if (( durum == 0 )); then
         gui_sonuc_goster 'Zamanlamayı kaldır' zamanlamayi_kaldir
+    else
+        return "$durum"
     fi
 }
 
@@ -171,14 +219,25 @@ gui_zamanlama_kaldir() {
 # ==================================================
 gui_calistir() (
     local dizin secim
-    local yeni_dizin
+    local yeni_dizin durum
 
-    gerekli_komutlari_denetle zenity mktemp || return 1
+    gerekli_komutlari_denetle zenity mktemp || return 2
+    if [[ -z ${DISPLAY:-} && -z ${WAYLAND_DISPLAY:-} ]]; then
+        gui_hata 'Grafik ortam bulunamadı. GUI için grafik oturumunda çalıştırın.'
+        return 2
+    fi
 
-    dizin=$(gui_dizin_sec "$PWD") || return 0
+    dizin=$(gui_dizin_sec "$PWD")
+    durum=$?
+    case $durum in
+        0) ;;
+        1) return 0 ;;
+        *) return 2 ;;
+    esac
 
     # Sonuç penceresi kapandığında aynı dizinle menüye dön.
-    while secim=$(zenity --list --title="Disk Analizi — $dizin" \
+    while true; do
+        secim=$(gui_zenity 'Ana menü' --list --title="Disk Analizi — $dizin" \
         --column='Kod' --column='İşlem' \
         --hide-column=1 --print-column=1 \
         --width=500 --height=350 --cancel-label='Çıkış' \
@@ -190,7 +249,13 @@ gui_calistir() (
         zamanla 'Rapor zamanla' \
         zamanlama-kaldir 'Rapor zamanlamasını kaldır' \
         onizle 'Temizlik önizlemesi' \
-        temizle 'Onayla ve temizle'); do
+        temizle 'Onayla ve temizle')
+        durum=$?
+        case $durum in
+            0) ;;
+            1) return 0 ;;
+            *) return 2 ;;
+        esac
 
         case "$secim" in
             dizin)
