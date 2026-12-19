@@ -33,8 +33,9 @@ Zamanlama:
   haftalik     Her pazar saat 09.00 (varsayılan)
   aylik        Her ayın ilk günü saat 09.00
 
-Rapor dizini:
-  ~/.local/state/disk-araci/raporlar/
+Kayıt konumları (kullanıcının ev dizininde):
+  Log:    ~/.local/state/disk-araci/disk-araci.log
+  Rapor:  ~/.local/state/disk-araci/raporlar/
 
 EOF
 }
