@@ -1,67 +1,74 @@
 # Pardus Disk Analizi ve Temizleme Aracı
 
-BLM0365 Linux Araçları ve Kabuk Programlama dersi için geliştirilecek
-bir Bash sistem yönetim aracı.
+Bash ile geliştirilmiştir.
+CLI, whiptail tabanlı TUI ve Zenity tabanlı GUI aynı disk işlevlerini kullanır.
 
-## Amaç
+## Gereksinimler
 
-Proje klasörlerinde disk alanını hangi dosya ve dizinlerin kullandığını
-görmek, aynı içerikteki dosyaları bulmak ve temizlenebilecek dosyaları
-silmeden önce incelemek.
+Linux, Bash 4.4 veya üzeri, GNU coreutils, findutils, sed, grep ve diffutils gerekir.
+TUI için whiptail, GUI için Zenity ve grafik oturumu, zamanlama için crontab gerekir.
 
-İlk kullanım senaryosu, bir geliştirme klasöründe yer açmaya nereden
-başlanacağını belirlemektir. Araç önce bir analiz raporu sunar.
-Temizlik işlemi, kullanıcı adayları inceleyip onayladıktan sonra çalışır.
+## Kurulum
 
-## İlk sürümün kapsamı
-
-- Seçilen dizindeki en büyük dosya ve dizinleri listeleme
-- Aynı içeriğe sahip dosyaları bulma
-- Belirlenen günden eski geçici dosyaları ve boş dizinleri listeleme
-- Temizlik adaylarını önizleme ve onayla silme
-- Disk ve inode doluluğunu raporlama
-- Rapor görevini crontab'a ekleme ve kaldırma
-- İşlemleri ve hataları tarih bilgisiyle günlüğe kaydetme
-
-Zamanlanmış görev yalnızca rapor üretir. İlk sürüm, aynı içerikteki
-dosyaları raporlar. Sert linkle birleştirme sonraki sürümler için değerlendirilebilir.
-
-## Kullanım biçimleri
-
-- CLI — Parametrelerle, pencere açmadan çalıştırma
-- TUI — whiptail ile terminal içi menüler
-- GUI — Zenity ile grafik arayüz
-
-Üç kullanım biçimi de aynı Bash fonksiyonlarını çağırır. Araç
-Pardus üzerinde test edilecek.
-
-## Geliştirme sırası
-
-1. CLI iskeleti ve temel disk raporu
-2. Yinelenen dosya analizi ve onaylı temizlik
-3. Ayarlar, işlem günlüğü ve cron
-4. Terminal ve grafik arayüzleri
-5. Pardus testleri, kullanım kılavuzu ve tanıtım videosu
-
-## Depo yapısı
-
-- `disk-araci` — Kip seçimi ve ana giriş komutu
-- `lib/disk.sh` — Tüm kiplerin paylaşacağı disk işlemleri
-- `ui/cli.sh` — Komut satırı seçenekleri ve yardım ekranı
-- `ui/tui.sh` — whiptail arayüzünün taslağı
-- `ui/gui.sh` — Zenity arayüzünün taslağı
-
-Taslağın yardım ekranını depo kökünde `bash disk-araci --help` ile açabilirsin.
-Linux'ta depoyu sabit bir konuma klonladıktan sonra komutu `PATH` içinde olan
-bir dizine sembolik bağlantıyla ekleyebilirsin. Örneğin `~/.local/bin` zaten
-`PATH` içindeyse depo kökünde şu komutları çalıştır:
+Depo kökünde normal kullanıcı olarak çalıştırın:
 
 ```bash
-mkdir -p ~/.local/bin
-ln -s "$PWD/disk-araci" ~/.local/bin/disk-araci
+bash install.sh
+export PATH="$HOME/.local/bin:$PATH"
 disk-araci --help
 ```
 
-`disk-araci rapor .` ve `disk-araci --cli rapor .` aynı komutu seçer.
-Bu aşamada yardım, parametre doğrulama ve kip yönlendirmesi çalışır.
-Disk işlemleri ve arayüzler taslak durumundadır.
+PATH satırını kalıcı olması için kullandığınız kabuğun ayar dosyasına ekleyin.
+Uygulama `~/.local/share/disk-araci` altına kopyalanır; komut bağlantısı
+`~/.local/bin/disk-araci` konumundadır. Mevcut kurulum veya aynı adlı bir komutun
+üzerine yazılmaz. Güncelleme için önce eski kurulumu kaldırın.
+
+## Kullanım
+
+```bash
+disk-araci rapor .
+disk-araci en-buyuk .
+disk-araci yinelenenler .
+disk-araci onizle .
+disk-araci temizle .
+disk-araci kapsamli-rapor .
+disk-araci --tui
+disk-araci --gui
+TEMIZLIK_GUN=7 disk-araci onizle .
+disk-araci zamanla haftalik /tam/dizin/yolu
+disk-araci zamanlama-kaldir
+```
+
+`--cli` isteğe bağlıdır. Temizlik önce adayları gösterir ve açık onay ister.
+Varsayılan yaş eşiği 30 tam gündür. Aday desenleri: `*.tmp`, `*.temp`, `*~`,
+`*.bak`, `*.swp`, `*.csv`, `.DS_Store`, `Thumbs.db`; eski boş dizinler de listelenir.
+CSV ve yedek dosyaları değerli veri içerebilir; silme listesini inceleyin.
+Cihaz ve inode bilgisi kaydedilir; onay sonrası dosya kimliği yeniden karşılaştırılmaz.
+Yinelenen dosyalar yalnızca raporlanır. Zamanlanmış görev yalnızca rapor üretir.
+
+## Günlük ve raporlar
+
+- Günlük: `~/.local/state/disk-araci/disk-araci.log`
+- Raporlar: `~/.local/state/disk-araci/raporlar/`
+- Cron: günlük 09.00, haftalık pazar 09.00, aylık ayın ilk günü 09.00.
+- Her kullanıcı için bu araca ait tek rapor görevi tutulur; yeni ayar eskisini değiştirir.
+
+## Kaldırma
+
+Varsa önce zamanlamayı kaldırın:
+
+```bash
+disk-araci zamanlama-kaldir
+bash ~/.local/share/disk-araci/uninstall.sh
+```
+
+Kaldırma uygulama dosyalarını ve komut bağlantısını siler; günlük ve raporları korur.
+Başka bir konuma yönelen komut bağlantısı varsa veya cron kontrolü başarısızsa durur.
+
+## Depo yapısı
+
+- `disk-araci`: ana giriş ve kip seçimi
+- `lib/disk.sh`: disk analizi, temizlik, günlük ve cron işlevleri
+- `ui/cli.sh`, `ui/tui.sh`, `ui/gui.sh`: arayüzler
+- `install.sh`, `uninstall.sh`: kullanıcıya özel kurulum ve kaldırma
+

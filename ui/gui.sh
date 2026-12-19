@@ -221,7 +221,7 @@ gui_calistir() (
     local dizin secim
     local yeni_dizin durum
 
-    gerekli_komutlari_denetle zenity mktemp || return 2
+    gerekli_komutlari_denetle zenity mktemp rm || return 2
     if [[ -z ${DISPLAY:-} && -z ${WAYLAND_DISPLAY:-} ]]; then
         gui_hata 'Grafik ortam bulunamadı. GUI için grafik oturumunda çalıştırın.'
         return 2

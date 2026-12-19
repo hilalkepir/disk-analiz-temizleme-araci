@@ -34,7 +34,7 @@ hedef_dizine_gir() {
         log_yaz "HATA" "Hedef dizin okunamıyor veya dizine erişilemiyor: $(path "$1")"
         return 1
     fi
-    if ! CDPATH= cd -- "$1"; then
+    if ! CDPATH='' cd -- "$1"; then
         printf 'Hedef dizine girilemedi: %s\n' "$1" >&2
         log_yaz "HATA" "Hedef dizine girilemedi: $1"
         return 1
@@ -210,7 +210,7 @@ boyut_adaylarini_grupla() {
     local kopya_sayisi=0
     local kazanilabilir=0
 
-    local -a dosyalar=() diskte_kplnan_alan=() sert_link_sayilari=() # -a normal dizi
+    local -a dosyalar=() diskte_kplnan_alan=() sert_link_sayilari=() indeksler=()
     local -A gorulen=() uyeler=() adetler=() # -A key-value dizisi
 
     while IFS= read -r -d '' kimlik &&
@@ -242,7 +242,8 @@ boyut_adaylarini_grupla() {
         fi
 
         # Boşluklara göre yalnızca sayısal indeksleri ayır, dosya yollarını koru.
-        icerikleri_karsilastir ${uyeler[$boyut]} || return 1
+        read -r -a indeksler <<< "${uyeler[$boyut]}"
+        icerikleri_karsilastir "${indeksler[@]}" || return 1
     done
 
     if (( grup_sayisi == 0 )); then
@@ -330,7 +331,8 @@ temizlik_adaylarini_bul() {
 
 # temizlik_adaylarini_bul çıktısını okuyup önizleme metnini yazar. Hiçbir şey silmez.
 temizlik_adaylarini_listele() {
-    local tip boyut blok sert_link mtime cihaz inode yol
+    # Kimlik alanları kayıt biçimi için okunur; önizlemede kullanılmaz.
+    local tip boyut blok sert_link mtime _cihaz _inode yol
     local simdi yas gosterim okunabilir ek satir okunabilir_alan
     local dosya_sayisi=0 dizin_sayisi=0 kazanilabilir=0
     local -a dosya_satirlari=() dizin_satirlari=()
@@ -342,8 +344,8 @@ temizlik_adaylarini_listele() {
           IFS= read -r -d '' blok &&
           IFS= read -r -d '' sert_link &&
           IFS= read -r -d '' mtime &&
-          IFS= read -r -d '' cihaz &&
-          IFS= read -r -d '' inode &&
+          IFS= read -r -d '' _cihaz &&
+          IFS= read -r -d '' _inode &&
           IFS= read -r -d '' yol; do
         yas=$(( (simdi - ${mtime%%.*}) / 86400 )) # %T@ kesirli gelir, tam kısmı
         gosterim=$(path "$yol") || return 1
@@ -689,6 +691,8 @@ raporu_zamanla() (
         return 1
     fi
     # cron komutuna eklenecek dosya yollarini kontrol eder
+    # script_path, disk-araci giriş dosyasında tanımlanır.
+    # shellcheck disable=SC2154
     if [[ $hedef$script_path == *"'"* || $hedef$script_path == *%* ||
           $dizin$hedef$script_path == *[[:cntrl:]]* ]]; then
         rapor_hatasi "Dizin veya betik yolu cron için desteklenmeyen karakter içeriyor."
