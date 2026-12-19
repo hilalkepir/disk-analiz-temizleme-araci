@@ -648,13 +648,13 @@ cron_gorevlerini_oku() {
 # {} mevcut kabuk, () alt kabuk
 raporu_zamanla() (
     local dizin=$1 siklik=${2:-haftalik}
-    local zaman gecici hedef
+    local zaman gecici hedef zaman_aciklamasi
 
     gerekli_komutlari_denetle crontab mktemp sed realpath rm || return 1
     case "$siklik" in
-        gunluk)   zaman="0 9 * * *" ;; # Her gün saat 09.00.
-        haftalik) zaman="0 9 * * 0" ;; # Her pazar saat 09.00.
-        aylik)    zaman="0 9 1 * *" ;; # Her ayın 1. günü saat 09.00.
+        gunluk)   zaman="0 9 * * *"; zaman_aciklamasi='Her gün 09.00' ;;
+        haftalik) zaman="0 9 * * 0"; zaman_aciklamasi='Her pazar 09.00' ;;
+        aylik)    zaman="0 9 1 * *"; zaman_aciklamasi='Her ayın ilk günü 09.00' ;;
         *)
             rapor_hatasi "Geçersiz zamanlama: $siklik"
             return 1
@@ -687,7 +687,8 @@ raporu_zamanla() (
         rapor_hatasi "Rapor zamanlanamadı."
         return 1
     fi
-    echo "Rapor zamanlandı: $siklik"
+    printf 'Rapor: %s\n' "$zaman_aciklamasi"
+    printf 'Temizlik eşiği: En az %s gündür değiştirilmemiş adaylar\n' "$TEMIZLIK_GUN"
     log_yaz "BILGI" "Rapor zamanlandı: $siklik | Hedef: $hedef"
 )
 
