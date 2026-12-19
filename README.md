@@ -8,7 +8,47 @@ CLI, whiptail tabanlı TUI ve Zenity tabanlı GUI aynı disk işlevlerini kullan
 Linux, Bash 4.4 veya üzeri, GNU coreutils, findutils, sed, grep ve diffutils gerekir.
 TUI için whiptail, GUI için Zenity ve grafik oturumu, zamanlama için crontab gerekir.
 
-## Kurulum
+## Paket ile kurulum (Pardus / Debian / Ubuntu)
+
+WSL veya Linux terminalinde, depo kökünde paketi oluşturun:
+
+```bash
+bash build-deb.sh
+dpkg-deb --info dist/disk-araci_1.0.0_all.deb
+dpkg-deb --contents dist/disk-araci_1.0.0_all.deb
+sudo apt install ./dist/disk-araci_1.0.0_all.deb
+disk-araci --help
+```
+
+Paket oluşturmak için `dpkg-deb` gerekir (`dpkg` paketi). Paketleme betiği
+CRLF içeren kaynakları reddeder; dosyaları LF satır sonuyla kaydedin.
+Sürüm `packaging/control` dosyasından okunur.
+
+Uygulama sistem genelinde `/usr/lib/disk-araci` altına, başlatıcı
+`/usr/bin/disk-araci` konumuna kurulur. PATH ayarı gerekmez; uygulama normal
+kullanıcı olarak çalıştırılır. Zenity önerilen bağımlılıktır; apt varsayılan
+olarak kurar. GUI gerekmiyorsa `sudo apt install --no-install-recommends
+./dist/disk-araci_1.0.0_all.deb` kullanılabilir.
+
+Önceden `install.sh` ile kurduysanız paket kurulumundan önce eski komutla
+`disk-araci zamanlama-kaldir`, ardından
+`bash "$HOME/.local/share/disk-araci/uninstall.sh"` ve `hash -r` çalıştırın.
+Böylece kullanıcı dizinindeki eski komut paket sürümünü gölgelemez.
+
+Paket kaldırma:
+
+```bash
+disk-araci zamanlama-kaldir
+sudo apt remove disk-araci
+```
+
+Paket yöneticisi kullanıcıların kişisel cron kayıtlarını kaldırmaz. Her kullanıcı
+kaldırmadan önce kendi rapor görevini kaldırmalıdır; aksi hâlde görev artık
+bulunmayan programa erişmeye çalışır. Günlükler ve raporlar korunur.
+
+## Betik ile kullanıcıya özel kurulum
+
+Bu yöntem Debian tabanlı olmayan Linux sistemleri için de korunmuştur.
 
 Depo kökünde normal kullanıcı olarak çalıştırın:
 
@@ -53,7 +93,7 @@ Yinelenen dosyalar yalnızca raporlanır. Zamanlanmış görev yalnızca rapor �
 - Cron: günlük 09.00, haftalık pazar 09.00, aylık ayın ilk günü 09.00.
 - Her kullanıcı için bu araca ait tek rapor görevi tutulur; yeni ayar eskisini değiştirir.
 
-## Kaldırma
+## Betik kurulumunu kaldırma
 
 Varsa önce zamanlamayı kaldırın:
 
@@ -71,4 +111,5 @@ Başka bir konuma yönelen komut bağlantısı varsa veya cron kontrolü başar�
 - `lib/disk.sh`: disk analizi, temizlik, günlük ve cron işlevleri
 - `ui/cli.sh`, `ui/tui.sh`, `ui/gui.sh`: arayüzler
 - `install.sh`, `uninstall.sh`: kullanıcıya özel kurulum ve kaldırma
+- `build-deb.sh`, `packaging/`: Debian paketi oluşturma ve paket bilgileri
 

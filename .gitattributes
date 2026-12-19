@@ -1,2 +1,4 @@
 /disk-araci text eol=lf
 *.sh text eol=lf
+/packaging/control text eol=lf
+/packaging/disk-araci text eol=lf
