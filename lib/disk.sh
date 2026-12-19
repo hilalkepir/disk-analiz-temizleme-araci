@@ -13,10 +13,14 @@ du_filtresi=()
 # Verilen komutların hepsi sistemde var mı? İlk eksik komutta hata verir.
 gerekli_komutlari_denetle() {
     local komut
-    for komut in "$@"; do
+    # İşlem günlüğünün zaman damgası için date de gereklidir.
+    for komut in date "$@"; do
         if ! command -v "$komut" >/dev/null 2>&1; then # Normal çıktıyı ve hata çıktısını sustur.
             printf 'Gerekli komut bulunamadı: %s\n' "$komut" >&2
-            log_yaz "HATA" "Gerekli komut bulunamadı: $komut"
+            # date yoksa log_yaz da çalışamaz; terminal mesajı yeterlidir.
+            if command -v date >/dev/null 2>&1; then
+                log_yaz "HATA" "Gerekli komut bulunamadı: $komut"
+            fi
             return 1
         fi
     done
@@ -25,6 +29,11 @@ gerekli_komutlari_denetle() {
 # Hedef dizine gir. Çağıran fonksiyon alt kabukta ( ... ) çalışmalı,
 # böylece dizin değişikliği programın geri kalanını etkilemez.
 hedef_dizine_gir() {
+    if [[ ! -d "$1" || ! -r "$1" || ! -x "$1" ]]; then
+        printf 'Hedef dizin okunamıyor veya dizine erişilemiyor: %s\n' "$1" >&2
+        log_yaz "HATA" "Hedef dizin okunamıyor veya dizine erişilemiyor: $(path "$1")"
+        return 1
+    fi
     if ! CDPATH= cd -- "$1"; then
         printf 'Hedef dizine girilemedi: %s\n' "$1" >&2
         log_yaz "HATA" "Hedef dizine girilemedi: $1"
@@ -295,7 +304,7 @@ TEMIZLIK_DESENLERI=('*.tmp' '*.temp' '*~' '*.bak' '*.swp' '*.csv' '.DS_Store' 'T
 # TEMİZLİK ADAYLARI VE ÖNİZLEME
 # ==================================================
 # Çağıran hedef dizine girmiş olmalı. Adayları NUL ayraçlı kayıtlar olarak üretir.
-# Kayıt: tip (f/d), boyut, 512 baytlık blok sayısı, sert link sayısı, mtime, yol
+# Kayıt: tip (f/d), boyut, 512 baytlık blok sayısı, sert link sayısı, mtime, cihaz, inode, yol
 temizlik_adaylarini_bul() {
     local desen
     local -a desen_ifadesi=()
@@ -310,17 +319,18 @@ temizlik_adaylarini_bul() {
     # .git        : sürüm geçmişine hiç girme
     # -mtime      : find küsuratı atar, +29 = en az 30 tam gün
     # -type f     : sembolik bağlantılar aday olmaz
-    # %y tip, %s boyut, %b 512 baytlık blok, %n sert link, %T@ mtime, %p yol
+    # %y tip, %s boyut, %b 512 baytlık blok, %n sert link, %T@ mtime,
+    # %D cihaz, %i inode, %p yol
     find . -mindepth 1 -xdev "${tarama_filtresi[@]}" \
         -name .git -prune -o \
         -mtime +"$((TEMIZLIK_GUN - 1))" \
         \( -type f \( "${desen_ifadesi[@]:1}" \) -o -type d -empty \) \
-        -printf '%y\0%s\0%b\0%n\0%T@\0%p\0'
+        -printf '%y\0%s\0%b\0%n\0%T@\0%D\0%i\0%p\0'
 }
 
 # temizlik_adaylarini_bul çıktısını okuyup önizleme metnini yazar. Hiçbir şey silmez.
 temizlik_adaylarini_listele() {
-    local tip boyut blok sert_link mtime yol
+    local tip boyut blok sert_link mtime cihaz inode yol
     local simdi yas gosterim okunabilir ek satir okunabilir_alan
     local dosya_sayisi=0 dizin_sayisi=0 kazanilabilir=0
     local -a dosya_satirlari=() dizin_satirlari=()
@@ -332,6 +342,8 @@ temizlik_adaylarini_listele() {
           IFS= read -r -d '' blok &&
           IFS= read -r -d '' sert_link &&
           IFS= read -r -d '' mtime &&
+          IFS= read -r -d '' cihaz &&
+          IFS= read -r -d '' inode &&
           IFS= read -r -d '' yol; do
         yas=$(( (simdi - ${mtime%%.*}) / 86400 )) # %T@ kesirli gelir, tam kısmı
         gosterim=$(path "$yol") || return 1
@@ -417,7 +429,7 @@ temizlik_onizle() (
 # Onay fonksiyonunun dönüşü: 0 evet, 1 hayır, 2 soru sorulamadı.
 temizle() (
     set -o pipefail
-    local onay=$2 liste durum tur i blok sert_link yol gosterim okunabilir_alan
+    local onay=$2 liste durum tur i blok sert_link yol ust_dizin gosterim okunabilir_alan
     local silinen_dosya=0 silinen_dizin=0 hatali=0 bosalan=0
     local -a kayitlar=()
 
@@ -436,7 +448,7 @@ temizle() (
     mapfile -d '' kayitlar < <(temizlik_adaylarini_bul 2>> "$log_dosyasi"; printf '%s\0' "$?")
     durum=${kayitlar[-1]}
     unset 'kayitlar[-1]'
-    if (( durum != 0 || ${#kayitlar[@]} % 6 != 0 )); then
+    if (( durum != 0 || ${#kayitlar[@]} % 8 != 0 )); then
         echo "Temizlik taraması tamamlanamadı. Hiçbir şey silinmedi." >&2
         log_yaz "HATA" "Temizlik taraması tamamlanamadı. Hedef: $1"
         return 1
@@ -472,15 +484,25 @@ temizle() (
     esac
 
     printf '\n'
-    # Kayıt başına 6 alan: tip, boyut, blok, sert link, mtime, yol.
+    # Kayıt başına 8 alan: tip, boyut, blok, sert link, mtime, cihaz, inode, yol.
     # İki tur: önce dosyalar (f), sonra boş dizinler (d).
     for tur in f d; do
-        for (( i = 0; i < ${#kayitlar[@]}; i += 6 )); do
+        for (( i = 0; i < ${#kayitlar[@]}; i += 8 )); do
             [[ ${kayitlar[i]} == "$tur" ]] || continue
             blok=${kayitlar[i + 2]}
             sert_link=${kayitlar[i + 3]}
-            yol=${kayitlar[i + 5]}
+            yol=${kayitlar[i + 7]}
             gosterim=$(path "$yol") || return 1
+
+            # Silme izni dosyanın kendisinden değil, üst dizinden gelir.
+            # ACL ve sticky bit gibi ek kısıtlar rm/rmdir sonucunda denetlenir.
+            ust_dizin=${yol%/*}
+            if [[ ! -w "$ust_dizin" || ! -x "$ust_dizin" ]]; then
+                printf 'Üst dizinde silme izni yok: %s\n' "$gosterim" >&2
+                log_yaz "HATA" "Üst dizinde silme izni yok: $gosterim" || return 1
+                hatali=$((hatali + 1))
+                continue
+            fi
 
             if [[ $tur == f ]]; then
                 # -f: salt okunur dosyada soru sormaz, izin hatalarını yine yazar
