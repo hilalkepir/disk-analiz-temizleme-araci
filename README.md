@@ -16,6 +16,8 @@ işlevlerini kullanır.
 
 ## Tanıtım videosu linki
 
+[YouTube’da izle](https://youtu.be/37DEOImOiPY)
+
 ## Ekran görüntüleri
 
 ### CLI — Komut satırı arayüzü
