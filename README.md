@@ -14,23 +14,17 @@ işlevlerini kullanır.
 - Kapsamlı rapor oluşturur; rapor üretimini cron ile zamanlar.
 - İşlemleri ve hataları tarih bilgisiyle kullanıcıya özel günlüğe kaydeder.
 
-## Tanıtım videosu linki
+## Tanıtım videosu
 
-[YouTube’da izle](https://youtu.be/37DEOImOiPY)
+Kurulum ve CLI, TUI, GUI kullanımını videodan inceleyebilirsiniz.
+
+[▶ Tanıtım videosunu YouTube’da izle](https://youtu.be/37DEOImOiPY)
 
 ## Ekran görüntüleri
 
-### CLI — Komut satırı arayüzü
-
-![Komut satırı arayüzü](docs/cli.png)
-
-### TUI — Terminal arayüzü
-
-![whiptail terminal arayüzü](docs/tui.png)
-
-### GUI — Grafik arayüz
-
-![Zenity grafik arayüzü](docs/gui.png)
+| CLI — Komut satırı | TUI — Terminal | GUI — Grafik arayüz |
+|:---:|:---:|:---:|
+| ![Komut satırı arayüzü](docs/cli.png) | ![whiptail terminal arayüzü](docs/tui.png) | ![Zenity grafik arayüzü](docs/gui.png) |
 
 ## Zorunlu özellikler tablosu
 
