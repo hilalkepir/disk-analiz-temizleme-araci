@@ -21,27 +21,19 @@ tui_pencere() {
     esac
 }
 
-# Analiz çıktısını FD 5 ile korurken gauge girdisini ayrı taşır.
-# Toplam iş miktarı bilinmediğinden yüzde tahmini yapılmaz.
+# Bilgi kutusunu ekranda bırakıp analiz tamamlanınca sonuç ekranına geçer.
 tui_bekleyerek_calistir() {
     local mesaj=$1
     shift
-    {
-        printf '0\n'
-        "$@" >&5
-        durum=$?
-        printf '100\n'
-        exit "$durum"
-    } | NEWT_COLORS="${NEWT_COLORS:-} root=,black" \
+    # ansi terminal türü, infobox kapandıktan sonra kutunun ekranda kalmasını sağlar.
+    if ! TERM=ansi NEWT_COLORS="${NEWT_COLORS:-} root=,black" \
         whiptail --title 'Disk Analizi' \
-        --gauge "$mesaj\nİşlem sürüyor; yüzde ilerlemesi ölçülmüyor." 9 70 0 >&3 2>&3
-    local -a durumlar=("${PIPESTATUS[@]}")
-    if (( durumlar[1] != 0 )); then
-        log_yaz HATA "TUI bekleme penceresi başarısız. Kod: ${durumlar[1]}"
+        --infobox "$mesaj"$'\nLütfen bekleyin.' 8 70 <&3 >&3 2>&3; then
+        log_yaz HATA 'TUI bekleme kutusu gösterilemedi.'
         return 2
     fi
-    return "${durumlar[0]}"
-} 5>&1
+    "$@"
+}
 
 # Bir disk işlevini çalıştırır ve çıktısını kaydırılabilir pencerede gösterir.
 tui_sonuc_goster() {
