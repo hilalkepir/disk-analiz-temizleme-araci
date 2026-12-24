@@ -116,6 +116,7 @@ Yinelenen dosyalar yalnızca raporlanır. Zamanlanmış görev yalnızca rapor �
 ```text
 .
 ├── README.md
+├── LICENSE                # MIT lisans metni
 ├── disk-araci             # Ana giriş ve kip seçimi
 ├── build-deb.sh           # .deb paketini oluşturur
 ├── lib/
@@ -138,4 +139,8 @@ for dosya in disk-araci build-deb.sh lib/disk.sh ui/*.sh packaging/disk-araci; d
 done
 shellcheck -x disk-araci build-deb.sh lib/disk.sh ui/*.sh packaging/disk-araci
 ```
+
+## Lisans
+
+Bu proje [MIT Lisansı](LICENSE) ile lisanslanmıştır.
 

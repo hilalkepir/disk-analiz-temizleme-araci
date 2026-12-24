@@ -16,7 +16,7 @@ cikti_dizini="$proje_dizini/dist"
 kaynaklar=(disk-araci lib/disk.sh ui/cli.sh ui/tui.sh ui/gui.sh
     packaging/control packaging/disk-araci)
 
-for dosya in "${kaynaklar[@]}" README.md; do
+for dosya in "${kaynaklar[@]}" README.md LICENSE; do
     [[ -f "$proje_dizini/$dosya" && -r "$proje_dizini/$dosya" ]] ||
         hata "Kaynak dosya okunamıyor: $dosya"
 done
@@ -58,6 +58,7 @@ for dosya in cli.sh tui.sh gui.sh; do
     install -m 644 -- "$proje_dizini/ui/$dosya" "$paket_koku/usr/lib/disk-araci/ui/$dosya"
 done
 install -m 644 -- "$proje_dizini/README.md" "$paket_koku/usr/share/doc/disk-araci/README.md"
+install -m 644 -- "$proje_dizini/LICENSE" "$paket_koku/usr/share/doc/disk-araci/copyright"
 chmod 755 -- "$paket_koku" "$paket_koku/usr" "$paket_koku/usr/lib" \
     "$paket_koku/usr/lib/disk-araci" "$paket_koku/usr/share" "$paket_koku/usr/share/doc"
 
